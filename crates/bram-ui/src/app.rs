@@ -58,7 +58,14 @@ pub struct BramApp {
     pub auth_email: String,
     pub auth_password: String,
     pub mfa_code: String,
+    pub show_server_config: bool,
+    pub invite_code: String,
     pub status_banner: Option<String>,
+    // Profile editor state
+    pub profile_name: String,
+    pub profile_status: String,
+    pub profile_bio: String,
+    pub profile_accent_idx: usize,
     // Chat composer state
     pub composer_text: String,
     // Settings / Appearance state
@@ -89,6 +96,13 @@ pub enum Message {
     AuthEmailChanged(String),
     AuthPasswordChanged(String),
     MfaCodeChanged(String),
+    ToggleServerConfig,
+    InviteCodeChanged(String),
+    ProfileNameChanged(String),
+    ProfileStatusChanged(String),
+    ProfileBioChanged(String),
+    SelectProfileAccent(usize),
+    SaveProfile,
     SubmitAuth,
     SignOut,
     AuthCompleted(Result<AuthSession, String>),
@@ -158,7 +172,13 @@ impl BramApp {
             auth_email: String::new(),
             auth_password: String::new(),
             mfa_code: String::new(),
+            show_server_config: env_cfg.is_none(),
+            invite_code: String::new(),
             status_banner: None,
+            profile_name: "RAMKELAUNER".to_string(),
+            profile_status: "В лобби Bram".to_string(),
+            profile_bio: String::new(),
+            profile_accent_idx: 0,
             composer_text: String::new(),
             reduce_motion: false,
             glass_enabled: true,
@@ -302,6 +322,34 @@ impl BramApp {
             }
             Message::MfaCodeChanged(v) => {
                 self.mfa_code = v;
+                Task::none()
+            }
+            Message::ToggleServerConfig => {
+                self.show_server_config = !self.show_server_config;
+                Task::none()
+            }
+            Message::InviteCodeChanged(v) => {
+                self.invite_code = v;
+                Task::none()
+            }
+            Message::ProfileNameChanged(v) => {
+                self.profile_name = v;
+                Task::none()
+            }
+            Message::ProfileStatusChanged(v) => {
+                self.profile_status = v;
+                Task::none()
+            }
+            Message::ProfileBioChanged(v) => {
+                self.profile_bio = v;
+                Task::none()
+            }
+            Message::SelectProfileAccent(idx) => {
+                self.profile_accent_idx = idx;
+                Task::none()
+            }
+            Message::SaveProfile => {
+                self.status_banner = Some("Профиль обновлён локально.".into());
                 Task::none()
             }
             Message::SubmitAuth => {
@@ -852,7 +900,62 @@ impl BramApp {
             ..Default::default()
         });
 
-        container(column![scrollable(nav).height(Length::Fill), user_panel].height(Length::Fill))
+        let mut sidebar_col = column![scrollable(nav).height(Length::Fill)].height(Length::Fill);
+
+        if self.route == AppRoute::Voice {
+            let voice_bar = container(
+                column![
+                    row![
+                        status_pill("● Голосовая связь", BramPalette::STATUS_ONLINE),
+                        Space::new().width(Length::Fill),
+                        svg_icon_btn(
+                            icons::phone_off(14.0, Color::WHITE),
+                            28.0,
+                            false,
+                            true,
+                            false,
+                            Message::Navigate(AppRoute::Overview),
+                        ),
+                    ]
+                    .align_y(Alignment::Center),
+                    row![
+                        secondary_button(
+                            if self.camera_on {
+                                "Камера: ВКЛ"
+                            } else {
+                                "Камера"
+                            },
+                            Message::ToggleCamera
+                        ),
+                        secondary_button(
+                            if self.screen_sharing {
+                                "Экран: ВКЛ"
+                            } else {
+                                "Экран"
+                            },
+                            Message::ToggleScreenShare
+                        ),
+                    ]
+                    .spacing(6),
+                ]
+                .spacing(8),
+            )
+            .padding(10)
+            .style(|_| container::Style {
+                background: Some(Background::Color(BramPalette::BG_PANEL)),
+                border: Border {
+                    width: 1.0,
+                    color: BramPalette::BORDER_SUBTLE,
+                    ..Default::default()
+                },
+                ..Default::default()
+            });
+            sidebar_col = sidebar_col.push(voice_bar);
+        }
+
+        sidebar_col = sidebar_col.push(user_panel);
+
+        container(sidebar_col)
             .width(244)
             .height(Length::Fill)
             .style(|_| container::Style {
@@ -1097,12 +1200,15 @@ impl BramApp {
         if self.servers.is_empty() {
             servers_col = servers_col.push(
                 row![
-                    text("Войдите в аккаунт, чтобы увидеть ваши серверы.")
-                        .size(13)
-                        .color(BramPalette::TEXT_MUTED),
-                    Space::new().width(Length::Fill),
-                    secondary_button("Войти", Message::Navigate(AppRoute::Auth)),
+                    container(styled_input(
+                        "Вставьте код приглашения (например, bram://invite/ABC)...",
+                        &self.invite_code,
+                        Message::InviteCodeChanged
+                    ))
+                    .width(Length::Fill),
+                    primary_button("Присоединиться", Message::Navigate(AppRoute::Auth)),
                 ]
+                .spacing(10)
                 .align_y(Alignment::Center),
             );
         } else {
@@ -1134,6 +1240,51 @@ impl BramApp {
     }
 
     fn view_auth(&self) -> Element<'_, Message> {
+        let left_art = container(stack![
+            image(image::Handle::from_bytes(HERO_WEBP))
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .content_fit(ContentFit::Cover),
+            container(
+                column![
+                    row![
+                        image(image::Handle::from_bytes(LOGO_PNG))
+                            .width(34)
+                            .height(34)
+                            .content_fit(ContentFit::Contain),
+                        text("BRAM").size(22).font(FONT_BOLD).color(Color::WHITE),
+                    ]
+                    .spacing(10)
+                    .align_y(Alignment::Center),
+                    Space::new().height(Length::Fill),
+                    text("Твоя команда.\nБез задержек.")
+                        .size(32)
+                        .font(FONT_BOLD)
+                        .color(Color::WHITE),
+                    text("Голосовые комнаты, стрим экрана 1080p60 и сквозное P2P-шифрование в нативном Rust-клиенте.")
+                        .size(14)
+                        .color(BramPalette::TEXT_PRIMARY),
+                ]
+                .spacing(12)
+                .padding(36),
+            )
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(|_| {
+                let grad = gradient::Linear::new(Radians(0.0))
+                    .add_stop(0.0, Color::from_rgba(0.04, 0.05, 0.06, 0.92))
+                    .add_stop(0.6, Color::from_rgba(0.04, 0.05, 0.06, 0.55))
+                    .add_stop(1.0, Color::from_rgba(0.04, 0.05, 0.06, 0.78));
+                container::Style {
+                    background: Some(Background::Gradient(grad.into())),
+                    ..Default::default()
+                }
+            }),
+        ])
+        .width(Length::FillPortion(5))
+        .height(Length::Fill)
+        .clip(true);
+
         let mut actions = row![
             primary_button("Войти", Message::SubmitAuth),
             secondary_button("Код MFA", Message::Navigate(AppRoute::Mfa)),
@@ -1144,38 +1295,54 @@ impl BramApp {
             actions = actions.push(danger_button("Выйти", Message::SignOut));
         }
 
-        container(
-            container(panel_card(
-                column![
-                    text("Вход в Bram")
-                        .size(20)
-                        .font(FONT_BOLD)
-                        .color(Color::WHITE),
-                    styled_input(
-                        "Supabase URL (https://...supabase.co)",
-                        &self.supabase_url,
-                        Message::SupabaseUrlChanged
-                    ),
-                    styled_input(
-                        "Supabase Anon Key",
-                        &self.supabase_anon_key,
-                        Message::SupabaseKeyChanged
-                    ),
-                    styled_input("Email", &self.auth_email, Message::AuthEmailChanged),
-                    styled_input("Пароль", &self.auth_password, Message::AuthPasswordChanged),
-                    actions,
-                ]
-                .spacing(12)
-                .into(),
-            ))
-            .max_width(480),
-        )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .center_x(Length::Fill)
-        .center_y(Length::Fill)
-        .padding(24)
-        .into()
+        let mut form = column![
+            text("С возвращением")
+                .size(24)
+                .font(FONT_BOLD)
+                .color(Color::WHITE),
+            text("Войдите в свой аккаунт Bram")
+                .size(13)
+                .color(BramPalette::TEXT_MUTED),
+            Space::new().height(6),
+            styled_input("Email", &self.auth_email, Message::AuthEmailChanged),
+            styled_input("Пароль", &self.auth_password, Message::AuthPasswordChanged),
+            actions,
+            hairline(),
+            secondary_button(
+                if self.show_server_config {
+                    "Скрыть настройки сервера"
+                } else {
+                    "Настройки сервера Supabase"
+                },
+                Message::ToggleServerConfig
+            ),
+        ]
+        .spacing(12);
+
+        if self.show_server_config {
+            form = form.push(styled_input(
+                "Supabase URL (https://...supabase.co)",
+                &self.supabase_url,
+                Message::SupabaseUrlChanged,
+            ));
+            form = form.push(styled_input(
+                "Supabase Anon Key",
+                &self.supabase_anon_key,
+                Message::SupabaseKeyChanged,
+            ));
+        }
+
+        let right_panel = container(container(panel_card(form.into())).max_width(420))
+            .width(Length::FillPortion(4))
+            .height(Length::Fill)
+            .center_x(Length::Fill)
+            .center_y(Length::Fill)
+            .padding(28);
+
+        row![left_art, right_panel]
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into()
     }
 
     fn view_mfa(&self) -> Element<'_, Message> {
@@ -1591,6 +1758,127 @@ impl BramApp {
         });
 
         let content: Element<'_, Message> = match tab {
+            SettingsTab::Account => {
+                let accents = [
+                    BramPalette::ACCENT_PRIMARY,
+                    BramPalette::STATUS_ONLINE,
+                    Color::from_rgb(
+                        0x7C as f32 / 255.0,
+                        0x3A as f32 / 255.0,
+                        0xED as f32 / 255.0,
+                    ),
+                    BramPalette::STATUS_DANGER,
+                ];
+                let banner_accent = accents[self.profile_accent_idx % accents.len()];
+
+                let mut swatch_row = row![].spacing(8);
+                for (i, c) in accents.iter().enumerate() {
+                    let selected = i == self.profile_accent_idx;
+                    let color = *c;
+                    swatch_row = swatch_row.push(
+                        button(Space::new().width(28).height(28))
+                            .style(move |_, _| button::Style {
+                                background: Some(Background::Color(color)),
+                                border: Border {
+                                    radius: 8.0.into(),
+                                    width: if selected { 2.0 } else { 1.0 },
+                                    color: if selected {
+                                        Color::WHITE
+                                    } else {
+                                        BramPalette::BORDER_SUBTLE
+                                    },
+                                },
+                                ..Default::default()
+                            })
+                            .on_press(Message::SelectProfileAccent(i)),
+                    );
+                }
+
+                let editor = panel_card(
+                    column![
+                        text("Профиль").size(18).font(FONT_BOLD).color(Color::WHITE),
+                        text("ОТОБРАЖАЕМОЕ ИМЯ")
+                            .size(11)
+                            .font(FONT_MONO)
+                            .color(BramPalette::TEXT_DIM),
+                        styled_input("Имя", &self.profile_name, Message::ProfileNameChanged),
+                        text("СТАТУС")
+                            .size(11)
+                            .font(FONT_MONO)
+                            .color(BramPalette::TEXT_DIM),
+                        styled_input(
+                            "Статус",
+                            &self.profile_status,
+                            Message::ProfileStatusChanged
+                        ),
+                        text("ОБО МНЕ")
+                            .size(11)
+                            .font(FONT_MONO)
+                            .color(BramPalette::TEXT_DIM),
+                        styled_input(
+                            "Коротко о себе…",
+                            &self.profile_bio,
+                            Message::ProfileBioChanged
+                        ),
+                        text("ЦВЕТ ПРОФИЛЯ")
+                            .size(11)
+                            .font(FONT_MONO)
+                            .color(BramPalette::TEXT_DIM),
+                        swatch_row,
+                        Space::new().height(4),
+                        primary_button("Сохранить", Message::SaveProfile),
+                    ]
+                    .spacing(10)
+                    .into(),
+                );
+
+                let initials: String = self
+                    .profile_name
+                    .chars()
+                    .take(2)
+                    .collect::<String>()
+                    .to_uppercase();
+                let preview = container(column![
+                    container(Space::new().width(Length::Fill).height(76)).style(move |_| {
+                        container::Style {
+                            background: Some(Background::Color(banner_accent)),
+                            ..Default::default()
+                        }
+                    }),
+                    container(
+                        column![
+                            avatar_badge(initials, banner_accent),
+                            text(self.profile_name.as_str())
+                                .size(16)
+                                .font(FONT_BOLD)
+                                .color(Color::WHITE),
+                            text(format!("@{}", self.profile_name.to_lowercase()))
+                                .size(12)
+                                .font(FONT_MONO)
+                                .color(BramPalette::TEXT_MUTED),
+                            hairline(),
+                            text(self.profile_status.as_str())
+                                .size(13)
+                                .color(BramPalette::TEXT_PRIMARY),
+                        ]
+                        .spacing(8),
+                    )
+                    .padding(16),
+                ])
+                .width(260)
+                .clip(true)
+                .style(|_| container::Style {
+                    background: Some(Background::Color(BramPalette::BG_PANEL)),
+                    border: Border {
+                        radius: 12.0.into(),
+                        width: 1.0,
+                        color: BramPalette::BORDER_SUBTLE,
+                    },
+                    ..Default::default()
+                });
+
+                row![editor, preview].spacing(16).into()
+            }
             SettingsTab::Appearance => panel_card(
                 column![
                     text("Внешний вид")
