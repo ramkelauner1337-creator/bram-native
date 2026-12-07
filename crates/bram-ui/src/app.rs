@@ -14,9 +14,10 @@ use iced::{
 };
 
 use crate::components::{
-    FONT_BOLD, FONT_MONO, action_card, avatar_badge, danger_button, ghost_button, icon_pill,
-    panel_card, primary_button, secondary_button, status_pill, styled_input,
+    FONT_BOLD, FONT_MONO, action_card, avatar_badge, danger_button, ghost_button, nav_item,
+    panel_card, primary_button, secondary_button, status_pill, styled_input, svg_icon_btn,
 };
+use crate::icons;
 use crate::theme::BramPalette;
 
 const HERO_WEBP: &[u8] = include_bytes!("../../../assets/bram-hero.webp");
@@ -680,17 +681,41 @@ impl BramApp {
                 Message::SearchChanged,
             ));
             nav = nav.push(Space::new().height(6));
-            nav = nav.push(ghost_button(
+            nav = nav.push(nav_item(
+                icons::home(
+                    16.0,
+                    if self.route == AppRoute::Overview {
+                        BramPalette::ACCENT_PRIMARY
+                    } else {
+                        BramPalette::TEXT_MUTED
+                    },
+                ),
                 "Главная",
                 self.route == AppRoute::Overview,
                 Message::Navigate(AppRoute::Overview),
             ));
-            nav = nav.push(ghost_button(
+            nav = nav.push(nav_item(
+                icons::users(
+                    16.0,
+                    if matches!(self.route, AppRoute::Friends(_)) {
+                        BramPalette::ACCENT_PRIMARY
+                    } else {
+                        BramPalette::TEXT_MUTED
+                    },
+                ),
                 "Друзья",
                 matches!(self.route, AppRoute::Friends(_)),
                 Message::Navigate(AppRoute::Friends(FriendTab::Online)),
             ));
-            nav = nav.push(ghost_button(
+            nav = nav.push(nav_item(
+                icons::volume(
+                    16.0,
+                    if self.route == AppRoute::Voice {
+                        BramPalette::ACCENT_PRIMARY
+                    } else {
+                        BramPalette::TEXT_MUTED
+                    },
+                ),
                 "Голосовое лобби",
                 self.route == AppRoute::Voice,
                 Message::Navigate(AppRoute::Voice),
@@ -702,8 +727,16 @@ impl BramApp {
                     .font(FONT_MONO)
                     .color(BramPalette::TEXT_DIM),
             );
-            nav = nav.push(ghost_button(
-                "# общий",
+            nav = nav.push(nav_item(
+                icons::hash(
+                    16.0,
+                    if self.route == AppRoute::Channel {
+                        BramPalette::ACCENT_PRIMARY
+                    } else {
+                        BramPalette::TEXT_MUTED
+                    },
+                ),
+                "общий",
                 self.route == AppRoute::Channel,
                 Message::Navigate(AppRoute::Channel),
             ));
@@ -739,23 +772,40 @@ impl BramApp {
                 ]
                 .spacing(1),
                 Space::new().width(Length::Fill),
-                icon_pill(
-                    if self.muted { "🔇" } else { "🎙" },
+                svg_icon_btn(
+                    if self.muted {
+                        icons::mic_off(16.0, Color::WHITE)
+                    } else {
+                        icons::mic(16.0, BramPalette::TEXT_PRIMARY)
+                    },
+                    32.0,
                     false,
                     self.muted,
-                    Message::ToggleMute
+                    false,
+                    Message::ToggleMute,
                 ),
-                icon_pill(
-                    if self.deafened { "🔕" } else { "🎧" },
+                svg_icon_btn(
+                    icons::headphones(
+                        16.0,
+                        if self.deafened {
+                            Color::WHITE
+                        } else {
+                            BramPalette::TEXT_PRIMARY
+                        }
+                    ),
+                    32.0,
                     false,
                     self.deafened,
-                    Message::ToggleDeafen
+                    false,
+                    Message::ToggleDeafen,
                 ),
-                icon_pill(
-                    "⚙",
+                svg_icon_btn(
+                    icons::settings(16.0, BramPalette::TEXT_PRIMARY),
+                    32.0,
                     false,
                     false,
-                    Message::Navigate(AppRoute::Settings(SettingsTab::Account))
+                    false,
+                    Message::Navigate(AppRoute::Settings(SettingsTab::Account)),
                 ),
             ]
             .spacing(4)
@@ -912,27 +962,39 @@ impl BramApp {
                 ..Default::default()
             });
 
-        // Original Bram 3+1 layout: 3 action cards on left + 2 stacked widgets on right
+        // Original Bram 3+1 layout: 3 atmospheric gradient art cards on left + 2 stacked widgets on right
         let left_3_cards = row![
             action_card(
-                "СЕРВЕР",
+                icons::server(30.0, BramPalette::CARD_INK),
                 "Создать сервер",
                 "Соберите свою команду",
-                BramPalette::ACCENT_PRIMARY,
+                Color::from_rgb(
+                    0x4A as f32 / 255.0,
+                    0x1F as f32 / 255.0,
+                    0x0F as f32 / 255.0
+                ),
                 Message::Navigate(AppRoute::Auth),
             ),
             action_card(
-                "ИНВАЙТ",
+                icons::share(30.0, BramPalette::STATUS_ONLINE),
                 "Присоединиться",
                 "Войти по приглашению",
-                BramPalette::STATUS_ONLINE,
+                Color::from_rgb(
+                    0x1E as f32 / 255.0,
+                    0x33 as f32 / 255.0,
+                    0x1A as f32 / 255.0
+                ),
                 Message::Navigate(AppRoute::Auth),
             ),
             action_card(
-                "ДРУЗЬЯ",
+                icons::user_plus(30.0, BramPalette::ACCENT_HOVER),
                 "Найти друзей",
                 "Поиск по имени или нику",
-                BramPalette::CARD_INK,
+                Color::from_rgb(
+                    0x40 as f32 / 255.0,
+                    0x1C as f32 / 255.0,
+                    0x14 as f32 / 255.0
+                ),
                 Message::Navigate(AppRoute::Friends(FriendTab::Online)),
             ),
         ]
@@ -1300,32 +1362,63 @@ impl BramApp {
             ..Default::default()
         });
 
-        // Centered floating pill dock with circular controls
+        // Centered floating pill dock with crisp circular SVG controls
         let dock = container(
             row![
-                icon_pill(
-                    if self.muted { "🔇" } else { "🎙" },
+                svg_icon_btn(
+                    if self.muted {
+                        icons::mic_off(18.0, Color::WHITE)
+                    } else {
+                        icons::mic(18.0, Color::WHITE)
+                    },
+                    44.0,
                     false,
                     self.muted,
-                    Message::ToggleMute
+                    true,
+                    Message::ToggleMute,
                 ),
-                icon_pill(
-                    if self.deafened { "🔕" } else { "🎧" },
+                svg_icon_btn(
+                    icons::headphones(18.0, Color::WHITE),
+                    44.0,
                     false,
                     self.deafened,
-                    Message::ToggleDeafen
+                    true,
+                    Message::ToggleDeafen,
                 ),
-                icon_pill("📹", self.camera_on, false, Message::ToggleCamera),
-                icon_pill("🖥", self.screen_sharing, false, Message::ToggleScreenShare),
-                icon_pill(
-                    "⚙",
+                svg_icon_btn(
+                    icons::video(18.0, Color::WHITE),
+                    44.0,
+                    self.camera_on,
+                    false,
+                    true,
+                    Message::ToggleCamera,
+                ),
+                svg_icon_btn(
+                    icons::monitor(18.0, Color::WHITE),
+                    44.0,
+                    self.screen_sharing,
+                    false,
+                    true,
+                    Message::ToggleScreenShare,
+                ),
+                svg_icon_btn(
+                    icons::settings(18.0, Color::WHITE),
+                    44.0,
                     false,
                     false,
-                    Message::Navigate(AppRoute::Settings(SettingsTab::VoiceAndVideo))
+                    true,
+                    Message::Navigate(AppRoute::Settings(SettingsTab::VoiceAndVideo)),
                 ),
-                danger_button("Выйти", Message::Navigate(AppRoute::Overview)),
+                svg_icon_btn(
+                    icons::phone_off(18.0, Color::WHITE),
+                    44.0,
+                    false,
+                    true,
+                    true,
+                    Message::Navigate(AppRoute::Overview),
+                ),
             ]
-            .spacing(10)
+            .spacing(12)
             .align_y(Alignment::Center),
         )
         .padding([10, 16])

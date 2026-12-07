@@ -1,7 +1,7 @@
 use iced::font::{Font, Weight};
 use iced::gradient;
-use iced::widget::{Space, button, column, container, text, text_input};
-use iced::{Background, Border, Color, Element, Length, Radians, Shadow, Vector};
+use iced::widget::{button, column, container, row, text, text_input};
+use iced::{Alignment, Background, Border, Color, Element, Length, Radians, Shadow, Vector};
 
 use crate::theme::BramPalette;
 
@@ -125,31 +125,93 @@ pub fn danger_button<'a, M: Clone + 'a>(label: &'a str, on_press: M) -> Element<
         .into()
 }
 
-pub fn action_card<'a, M: Clone + 'a>(
-    tag: &'a str,
-    title: &'a str,
-    subtitle: &'a str,
-    accent: Color,
+pub fn nav_item<'a, M: Clone + 'a>(
+    icon: Element<'a, M>,
+    label: impl Into<String>,
+    active: bool,
     on_press: M,
 ) -> Element<'a, M> {
-    let top_bar =
-        container(Space::new().width(Length::Fill).height(3)).style(move |_| container::Style {
-            background: Some(Background::Color(accent)),
+    button(
+        row![
+            icon,
+            text(label.into())
+                .size(13)
+                .font(if active { FONT_SEMIBOLD } else { Font::DEFAULT }),
+        ]
+        .spacing(10)
+        .align_y(Alignment::Center),
+    )
+    .width(Length::Fill)
+    .padding([9, 12])
+    .style(move |_, status| {
+        let bg = if active {
+            BramPalette::ACCENT_SOFT
+        } else if matches!(status, button::Status::Hovered) {
+            Color::from_rgba(1.0, 1.0, 1.0, 0.05)
+        } else {
+            Color::TRANSPARENT
+        };
+        button::Style {
+            background: Some(Background::Color(bg)),
+            text_color: if active {
+                Color::WHITE
+            } else {
+                BramPalette::TEXT_MUTED
+            },
+            border: Border {
+                radius: 8.0.into(),
+                width: if active { 1.0 } else { 0.0 },
+                color: BramPalette::BORDER_ACCENT,
+            },
             ..Default::default()
+        }
+    })
+    .on_press(on_press)
+    .into()
+}
+
+pub fn action_card<'a, M: Clone + 'a>(
+    icon: Element<'a, M>,
+    title: &'a str,
+    subtitle: &'a str,
+    glow_color: Color,
+    on_press: M,
+) -> Element<'a, M> {
+    let art = container(icon)
+        .width(Length::Fill)
+        .height(108)
+        .center_x(Length::Fill)
+        .center_y(108)
+        .style(move |_| {
+            let grad = gradient::Linear::new(Radians(2.4))
+                .add_stop(0.0, Color::from_rgb(0.11, 0.11, 0.12))
+                .add_stop(1.0, glow_color);
+            container::Style {
+                background: Some(Background::Gradient(grad.into())),
+                border: Border {
+                    radius: iced::border::Radius {
+                        top_left: 10.0,
+                        top_right: 10.0,
+                        bottom_right: 0.0,
+                        bottom_left: 0.0,
+                    },
+                    ..Default::default()
+                },
+                ..Default::default()
+            }
         });
 
     let body = container(
         column![
-            text(tag).size(11).font(FONT_MONO).color(accent),
-            text(title).size(17).font(FONT_BOLD).color(Color::WHITE),
-            text(subtitle).size(13).color(BramPalette::TEXT_MUTED),
+            text(title).size(15).font(FONT_BOLD).color(Color::WHITE),
+            text(subtitle).size(12).color(BramPalette::TEXT_MUTED),
         ]
-        .spacing(6),
+        .spacing(4),
     )
     .width(Length::Fill)
-    .padding(16);
+    .padding([12, 16]);
 
-    button(column![top_bar, body].width(Length::Fill))
+    button(column![art, body].width(Length::Fill))
         .width(Length::Fill)
         .padding(0)
         .style(|_, status| {
@@ -166,7 +228,7 @@ pub fn action_card<'a, M: Clone + 'a>(
                     color: border_color,
                 },
                 shadow: Shadow {
-                    color: Color::from_rgba(0.0, 0.0, 0.0, 0.25),
+                    color: Color::from_rgba(0.0, 0.0, 0.0, 0.28),
                     offset: Vector::new(0.0, 6.0),
                     blur_radius: 16.0,
                 },
@@ -175,6 +237,57 @@ pub fn action_card<'a, M: Clone + 'a>(
         })
         .on_press(on_press)
         .into()
+}
+
+pub fn svg_icon_btn<'a, M: Clone + 'a>(
+    icon: Element<'a, M>,
+    size: f32,
+    active: bool,
+    danger: bool,
+    circular: bool,
+    on_press: M,
+) -> Element<'a, M> {
+    button(
+        container(icon)
+            .center_x(Length::Fill)
+            .center_y(Length::Fill),
+    )
+    .width(size)
+    .height(size)
+    .padding(0)
+    .style(move |_, status| {
+        let bg = if danger {
+            BramPalette::STATUS_DANGER
+        } else if active {
+            BramPalette::ACCENT_SOFT
+        } else if matches!(status, button::Status::Hovered) {
+            BramPalette::BG_ELEVATED
+        } else {
+            Color::from_rgba(1.0, 1.0, 1.0, 0.05)
+        };
+        button::Style {
+            background: Some(Background::Color(bg)),
+            text_color: Color::WHITE,
+            border: Border {
+                radius: if circular {
+                    (size / 2.0).into()
+                } else {
+                    8.0.into()
+                },
+                width: 1.0,
+                color: if danger {
+                    BramPalette::STATUS_DANGER
+                } else if active {
+                    BramPalette::BORDER_ACCENT
+                } else {
+                    BramPalette::BORDER_SUBTLE
+                },
+            },
+            ..Default::default()
+        }
+    })
+    .on_press(on_press)
+    .into()
 }
 
 pub fn icon_pill<'a, M: Clone + 'a>(
