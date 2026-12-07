@@ -1,0 +1,267 @@
+component NavItem inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked;
+
+    height: 36px;
+    border-radius: 8px;
+    background: active ? #281812 : (ta.has-hover ? #1d2026 : transparent);
+    border-width: active ? 1px : 0px;
+    border-color: #ff550066;
+
+    animate background { duration: 150ms; easing: ease-out; }
+
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        alignment: start;
+        Text {
+            text: root.label;
+            color: active || ta.has-hover ? #ffffff : #94a3b8;
+            font-size: 13px;
+            font-weight: active ? 600 : 400;
+            vertical-alignment: center;
+            animate color { duration: 150ms; }
+        }
+    }
+}
+
+component ActionCard inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <color> glow-color;
+    in property <string> badge;
+    callback clicked;
+
+    border-radius: 12px;
+    background: ta.has-hover ? #1e2127 : #16181c;
+    border-width: 1px;
+    border-color: ta.has-hover ? #ff550088 : #ffffff14;
+    drop-shadow-blur: ta.has-hover ? 22px : 12px;
+    drop-shadow-offset-y: 6px;
+    drop-shadow-color: #00000066;
+    clip: true;
+
+    animate background, border-color, drop-shadow-blur { duration: 180ms; easing: ease-out; }
+
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+
+    VerticalLayout {
+        Rectangle {
+            height: 108px;
+            background: @linear-gradient(135deg, #16171a 0%, root.glow-color 100%);
+            Text {
+                text: root.badge;
+                color: #ffffffcc;
+                font-size: 28px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+        Rectangle {
+            height: 1px;
+            background: #ffffff10;
+        }
+        VerticalLayout {
+            padding: 14px;
+            spacing: 4px;
+            Text {
+                text: root.title;
+                color: #ffffff;
+                font-size: 15px;
+                font-weight: 700;
+            }
+            Text {
+                text: root.subtitle;
+                color: #8b949e;
+                font-size: 12px;
+            }
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "Bram — Slint Native";
+    preferred-width: 1280px;
+    preferred-height: 780px;
+    background: #0d0e11;
+
+    in-out property <int> active-nav: 0;
+    in-out property <bool> muted: false;
+    in-out property <bool> deafened: false;
+
+    HorizontalLayout {
+        // Left Server Rail
+        Rectangle {
+            width: 68px;
+            background: #090a0c;
+            border-width: 1px;
+            border-color: #ffffff0e;
+
+            VerticalLayout {
+                padding-top: 14px;
+                spacing: 12px;
+                alignment: start;
+
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 44px;
+                        height: 44px;
+                        border-radius: 14px;
+                        background: #1c1f26;
+                        border-width: 1px;
+                        border-color: #ff550088;
+                        Image {
+                            source: @image-url("../../../assets/logo.png");
+                            width: 26px;
+                            height: 26px;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Sidebar
+        Rectangle {
+            width: 244px;
+            background: #111317;
+            border-width: 1px;
+            border-color: #ffffff0e;
+
+            VerticalLayout {
+                padding: 12px;
+                spacing: 6px;
+
+                NavItem { label: "Главная"; active: root.active-nav == 0; clicked => { root.active-nav = 0; } }
+                NavItem { label: "Друзья"; active: root.active-nav == 1; clicked => { root.active-nav = 1; } }
+                NavItem { label: "Голосовое лобби"; active: root.active-nav == 2; clicked => { root.active-nav = 2; } }
+
+                Rectangle { vertical-stretch: 1; }
+
+                // User Panel
+                Rectangle {
+                    height: 54px;
+                    border-radius: 10px;
+                    background: #0b0c0f;
+                    border-width: 1px;
+                    border-color: #ffffff10;
+
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 8px;
+                        alignment: space-between;
+
+                        VerticalLayout {
+                            alignment: center;
+                            Text { text: "RAMKELAUNER"; color: #ffffff; font-size: 13px; font-weight: 700; }
+                            Text { text: "● В сети"; color: #23a55a; font-size: 11px; }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: center;
+                            Rectangle {
+                                width: 30px; height: 30px; border-radius: 8px;
+                                background: root.muted ? #f23f43 : #1b1e24;
+                                animate background { duration: 120ms; }
+                                TouchArea { clicked => { root.muted = !root.muted; } }
+                                Text { text: root.muted ? "M" : "V"; color: #ffffff; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                            }
+                            Rectangle {
+                                width: 30px; height: 30px; border-radius: 8px;
+                                background: root.deafened ? #f23f43 : #1b1e24;
+                                animate background { duration: 120ms; }
+                                TouchArea { clicked => { root.deafened = !root.deafened; } }
+                                Text { text: "H"; color: #ffffff; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Main Area
+        Rectangle {
+            horizontal-stretch: 1;
+            background: #0f1115;
+
+            VerticalLayout {
+                padding: 28px;
+                spacing: 18px;
+                alignment: start;
+
+                // Hero Banner with real bram-hero.webp + smooth gradient overlay
+                Rectangle {
+                    height: 230px;
+                    border-radius: 14px;
+                    clip: true;
+                    border-width: 1px;
+                    border-color: #ffffff16;
+                    drop-shadow-blur: 24px;
+                    drop-shadow-offset-y: 8px;
+                    drop-shadow-color: #00000080;
+
+                    Image {
+                        source: @image-url("../../../assets/bram-hero.webp");
+                        width: 100%;
+                        height: 100%;
+                        image-fit: cover;
+                    }
+
+                    Rectangle {
+                        width: 100%;
+                        height: 100%;
+                        background: @linear-gradient(90deg, #0b0c0ef0 0%, #0b0c0eb0 52%, #0b0c0e18 100%);
+
+                        VerticalLayout {
+                            padding: 30px;
+                            spacing: 10px;
+                            alignment: center;
+
+                            Text {
+                                text: "Твоя команда на связи";
+                                color: #ffffff;
+                                font-size: 30px;
+                                font-weight: 800;
+                            }
+                            Text {
+                                text: "Создай сервер для друзей или присоединяйся по приглашению — нативный Slint + Rust.";
+                                color: #cbd5e1;
+                                font-size: 14px;
+                            }
+                            HorizontalLayout {
+                                spacing: 10px;
+                                padding-top: 6px;
+                                alignment: start;
+                                Rectangle {
+                                    width: 170px; height: 38px; border-radius: 8px;
+                                    background: cta.has-hover ? #ff6e24 : @linear-gradient(135deg, #ff5500 0%, #c93d00 100%);
+                                    animate background { duration: 150ms; }
+                                    cta := TouchArea {}
+                                    Text { text: "+ Создать сервер"; color: #ffffff; font-size: 13px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 3 Animated Gradient Action Cards
+                HorizontalLayout {
+                    spacing: 14px;
+                    ActionCard { title: "Создать сервер"; subtitle: "Соберите свою команду"; glow-color: #5c240d; badge: "+"; }
+                    ActionCard { title: "Присоединиться"; subtitle: "Войти по приглашению"; glow-color: #213a1c; badge: "->"; }
+                    ActionCard { title: "Найти друзей"; subtitle: "Поиск по имени или нику"; glow-color: #4f1f14; badge: "@"; }
+                }
+            }
+        }
+    }
+}

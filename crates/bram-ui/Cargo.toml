@@ -10,4 +10,8 @@ bram-media = { path = "../bram-media" }
 bram-p2p = { path = "../bram-p2p" }
 bram-storage = { path = "../bram-storage" }
 bram-supabase = { path = "../bram-supabase" }
-iced.workspace = true
+slint.workspace = true
+tokio.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true

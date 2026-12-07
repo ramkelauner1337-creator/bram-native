@@ -1,0 +1,808 @@
+import { LineEdit, ScrollView } from "std-widgets.slint";
+
+export struct UiMessage {
+    author: string,
+    initials: string,
+    timestamp: string,
+    content: string,
+}
+
+export struct UiServer {
+    id: string,
+    name: string,
+    initials: string,
+}
+
+component NavItem inherits Rectangle {
+    in property <string> label;
+    in property <string> glyph: "";
+    in property <bool> active: false;
+    callback clicked;
+
+    height: 36px;
+    border-radius: 8px;
+    background: active ? #281710 : (ta.has-hover ? #1c1f26 : transparent);
+    border-width: active ? 1px : 0px;
+    border-color: #ff550066;
+
+    animate background { duration: 150ms; easing: ease-out; }
+
+    ta := TouchArea { clicked => { root.clicked(); } }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 10px;
+        alignment: start;
+
+        if root.glyph != "" : Text {
+            text: root.glyph;
+            color: active ? #ff5500 : (ta.has-hover ? #e2e8f0 : #64748b);
+            font-size: 13px;
+            font-weight: 700;
+            vertical-alignment: center;
+            animate color { duration: 150ms; }
+        }
+        Text {
+            text: root.label;
+            color: active || ta.has-hover ? #ffffff : #94a3b8;
+            font-size: 13px;
+            font-weight: active ? 600 : 400;
+            vertical-alignment: center;
+            animate color { duration: 150ms; }
+        }
+    }
+}
+
+component PrimaryBtn inherits Rectangle {
+    in property <string> label;
+    callback clicked;
+
+    height: 38px;
+    border-radius: 8px;
+    background: ta.has-hover ? #ff6e24 : @linear-gradient(135deg, #ff5500 0%, #c93d00 100%);
+    drop-shadow-blur: ta.has-hover ? 18px : 10px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: #ff550044;
+
+    animate background, drop-shadow-blur { duration: 150ms; easing: ease-out; }
+
+    ta := TouchArea { clicked => { root.clicked(); } }
+
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 18px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: #ffffff;
+            font-size: 13px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component SecondaryBtn inherits Rectangle {
+    in property <string> label;
+    callback clicked;
+
+    height: 38px;
+    border-radius: 8px;
+    background: ta.has-hover ? #242831 : #191c22;
+    border-width: 1px;
+    border-color: ta.has-hover ? #ffffff26 : #ffffff12;
+
+    animate background, border-color { duration: 150ms; easing: ease-out; }
+
+    ta := TouchArea { clicked => { root.clicked(); } }
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: #e6eaf0;
+            font-size: 13px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component CircleIconBtn inherits Rectangle {
+    in property <string> glyph;
+    in property <length> size-px: 34px;
+    in property <bool> active: false;
+    in property <bool> danger: false;
+    callback clicked;
+
+    width: size-px;
+    height: size-px;
+    border-radius: size-px / 2;
+    background: danger ? #f23f43 : (active ? #ff550033 : (ta.has-hover ? #252a34 : #181b21));
+    border-width: 1px;
+    border-color: danger ? #f23f43 : (active ? #ff550088 : #ffffff14);
+
+    animate background, border-color { duration: 140ms; easing: ease-out; }
+
+    ta := TouchArea { clicked => { root.clicked(); } }
+
+    Text {
+        text: root.glyph;
+        color: danger ? #ffffff : (active ? #ff8547 : #e2e8f0);
+        font-size: 12px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component ActionCard inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <color> glow-color;
+    in property <string> glyph;
+    callback clicked;
+
+    border-radius: 12px;
+    background: ta.has-hover ? #1d2128 : #15181d;
+    border-width: 1px;
+    border-color: ta.has-hover ? #ff550088 : #ffffff12;
+    drop-shadow-blur: ta.has-hover ? 22px : 12px;
+    drop-shadow-offset-y: 6px;
+    drop-shadow-color: #00000066;
+    clip: true;
+
+    animate background, border-color, drop-shadow-blur { duration: 180ms; easing: ease-out; }
+
+    ta := TouchArea { clicked => { root.clicked(); } }
+
+    VerticalLayout {
+        Rectangle {
+            height: 108px;
+            background: @linear-gradient(135deg, #14161a 0%, root.glow-color 100%);
+            Text {
+                text: root.glyph;
+                color: #ffffffdd;
+                font-size: 26px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+        Rectangle { height: 1px; background: #ffffff10; }
+        VerticalLayout {
+            padding: 14px;
+            spacing: 4px;
+            Text { text: root.title; color: #ffffff; font-size: 15px; font-weight: 700; }
+            Text { text: root.subtitle; color: #8b949e; font-size: 12px; }
+        }
+    }
+}
+
+export component BramWindow inherits Window {
+    title: "Bram";
+    preferred-width: 1280px;
+    preferred-height: 780px;
+    min-width: 960px;
+    min-height: 620px;
+    background: #0d0f12;
+
+    // Navigation: 0=Overview, 1=Friends, 2=Chat, 3=Voice, 4=Auth, 5=Settings
+    in-out property <int> route: 0;
+    // Settings tab: 0=Profile, 1=Security, 2=Voice&Video
+    in-out property <int> settings-tab: 0;
+
+    in-out property <bool> is-authenticated: false;
+    in-out property <string> status-banner: "";
+    in-out property <string> user-name: "RAMKELAUNER";
+    in-out property <string> user-status: "В сети";
+    in-out property <int> profile-accent-idx: 0;
+
+    in-out property <bool> muted: false;
+    in-out property <bool> deafened: false;
+    in-out property <bool> camera-on: false;
+    in-out property <bool> screen-sharing: false;
+    in-out property <bool> ptt-enabled: false;
+
+    in-out property <string> supabase-url: "";
+    in-out property <string> supabase-key: "";
+    in-out property <string> auth-email: "";
+    in-out property <string> auth-password: "";
+    in-out property <bool> show-server-config: false;
+
+    in-out property <string> invite-code: "";
+    in-out property <string> composer-text: "";
+    in-out property <string> p2p-fingerprint: "не задана";
+    in-out property <string> migration-state: "Idle";
+    in-out property <string> media-backend: "NVENC 1080p60";
+
+    in property <[UiServer]> servers: [];
+    in property <[UiMessage]> messages: [];
+
+    callback submit-auth();
+    callback sign-out();
+    callback send-message();
+    callback select-server(string);
+    callback generate-p2p-identity();
+    callback dismiss-banner();
+
+    // Fullscreen Settings (route == 5)
+    if root.route == 5 : HorizontalLayout {
+        Rectangle {
+            width: 248px;
+            background: #111318;
+            border-width: 1px;
+            border-color: #ffffff0e;
+
+            VerticalLayout {
+                padding: 20px;
+                spacing: 6px;
+                Text { text: "НАСТРОЙКИ ПОЛЬЗОВАТЕЛЯ"; color: #636b75; font-size: 11px; font-weight: 700; }
+                NavItem { label: "Профиль"; glyph: "@"; active: root.settings-tab == 0; clicked => { root.settings-tab = 0; } }
+                NavItem { label: "Безопасность и P2P"; glyph: "S"; active: root.settings-tab == 1; clicked => { root.settings-tab = 1; } }
+                Rectangle { height: 10px; }
+                Text { text: "ПРИЛОЖЕНИЕ"; color: #636b75; font-size: 11px; font-weight: 700; }
+                NavItem { label: "Голос и видео"; glyph: "V"; active: root.settings-tab == 2; clicked => { root.settings-tab = 2; } }
+                Rectangle { vertical-stretch: 1; }
+                SecondaryBtn { label: "Выйти из аккаунта"; clicked => { root.sign-out(); } }
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+            background: #0f1115;
+
+            VerticalLayout {
+                padding: 28px;
+                spacing: 18px;
+                alignment: start;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: root.settings-tab == 0 ? "Профиль" : (root.settings-tab == 1 ? "Безопасность и P2P" : "Голос и видео");
+                        color: #ffffff;
+                        font-size: 22px;
+                        font-weight: 700;
+                    }
+                    CircleIconBtn { glyph: "X"; size-px: 36px; clicked => { root.route = 0; } }
+                }
+
+                if root.settings-tab == 0 : HorizontalLayout {
+                    spacing: 18px;
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        border-radius: 12px;
+                        background: #16191f;
+                        border-width: 1px;
+                        border-color: #ffffff12;
+                        VerticalLayout {
+                            padding: 20px;
+                            spacing: 12px;
+                            Text { text: "ОТОБРАЖАЕМОЕ ИМЯ"; color: #8b949e; font-size: 11px; font-weight: 700; }
+                            LineEdit { text <=> root.user-name; placeholder-text: "Имя"; }
+                            Text { text: "СТАТУС"; color: #8b949e; font-size: 11px; font-weight: 700; }
+                            LineEdit { text <=> root.user-status; placeholder-text: "Статус"; }
+                            Text { text: "ЦВЕТ ПРОФИЛЯ"; color: #8b949e; font-size: 11px; font-weight: 700; }
+                            HorizontalLayout {
+                                spacing: 10px;
+                                alignment: start;
+                                Rectangle { width: 28px; height: 28px; border-radius: 8px; background: #ff5500; border-width: root.profile-accent-idx == 0 ? 2px : 0px; border-color: #ffffff; TouchArea { clicked => { root.profile-accent-idx = 0; } } }
+                                Rectangle { width: 28px; height: 28px; border-radius: 8px; background: #23a55a; border-width: root.profile-accent-idx == 1 ? 2px : 0px; border-color: #ffffff; TouchArea { clicked => { root.profile-accent-idx = 1; } } }
+                                Rectangle { width: 28px; height: 28px; border-radius: 8px; background: #7c3aed; border-width: root.profile-accent-idx == 2 ? 2px : 0px; border-color: #ffffff; TouchArea { clicked => { root.profile-accent-idx = 2; } } }
+                                Rectangle { width: 28px; height: 28px; border-radius: 8px; background: #f23f43; border-width: root.profile-accent-idx == 3 ? 2px : 0px; border-color: #ffffff; TouchArea { clicked => { root.profile-accent-idx = 3; } } }
+                            }
+                        }
+                    }
+
+                    // Live Profile Preview Card
+                    Rectangle {
+                        width: 270px;
+                        border-radius: 12px;
+                        background: #16191f;
+                        border-width: 1px;
+                        border-color: #ffffff14;
+                        clip: true;
+                        VerticalLayout {
+                            Rectangle {
+                                height: 80px;
+                                background: root.profile-accent-idx == 0 ? #ff5500 : (root.profile-accent-idx == 1 ? #23a55a : (root.profile-accent-idx == 2 ? #7c3aed : #f23f43));
+                            }
+                            VerticalLayout {
+                                padding: 16px;
+                                spacing: 6px;
+                                Text { text: root.user-name; color: #ffffff; font-size: 16px; font-weight: 700; }
+                                Text { text: root.user-status; color: #23a55a; font-size: 12px; }
+                            }
+                        }
+                    }
+                }
+
+                if root.settings-tab == 1 : Rectangle {
+                    border-radius: 12px;
+                    background: #16191f;
+                    border-width: 1px;
+                    border-color: #ffffff12;
+                    VerticalLayout {
+                        padding: 20px;
+                        spacing: 12px;
+                        Text { text: "Гибридная P2P Identity (Ed25519 + ML-DSA-65)"; color: #ffffff; font-size: 15px; font-weight: 700; }
+                        Text { text: "Fingerprint: " + root.p2p-fingerprint; color: #ff924d; font-size: 12px; wrap: word-wrap; }
+                        Text { text: "Migration Journal (DPAPI): " + root.migration-state; color: #8b949e; font-size: 12px; }
+                        HorizontalLayout {
+                            alignment: start;
+                            PrimaryBtn { label: "Сгенерировать P2P Identity"; clicked => { root.generate-p2p-identity(); } }
+                        }
+                    }
+                }
+
+                if root.settings-tab == 2 : Rectangle {
+                    border-radius: 12px;
+                    background: #16191f;
+                    border-width: 1px;
+                    border-color: #ffffff12;
+                    VerticalLayout {
+                        padding: 20px;
+                        spacing: 12px;
+                        Text { text: "Media Engine: " + root.media-backend; color: #23a55a; font-size: 14px; font-weight: 600; }
+                        HorizontalLayout {
+                            alignment: start;
+                            SecondaryBtn {
+                                label: root.ptt-enabled ? "Push-to-Talk: ВКЛ" : "Push-to-Talk: ВЫКЛ";
+                                clicked => { root.ptt-enabled = !root.ptt-enabled; }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Main App Shell (route != 5)
+    if root.route != 5 : HorizontalLayout {
+        // Server Rail (68px)
+        Rectangle {
+            width: 68px;
+            background: #090a0c;
+            border-width: 1px;
+            border-color: #ffffff0e;
+
+            VerticalLayout {
+                padding-top: 14px;
+                spacing: 10px;
+                alignment: start;
+
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 44px; height: 44px; border-radius: 14px;
+                        background: root.route == 0 ? #221611 : #171a20;
+                        border-width: 1px;
+                        border-color: root.route == 0 ? #ff550088 : #ffffff14;
+                        animate background, border-color { duration: 150ms; }
+                        TouchArea { clicked => { root.route = 0; } }
+                        Image { source: @image-url("../../../assets/logo.png"); width: 26px; height: 26px; }
+                    }
+                }
+
+                for srv in root.servers : HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 44px; height: 44px; border-radius: 22px;
+                        background: #1b1f27;
+                        border-width: 1px;
+                        border-color: #ffffff14;
+                        TouchArea { clicked => { root.select-server(srv.id); } }
+                        Text { text: srv.initials; color: #ffffff; font-size: 13px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: center;
+                    CircleIconBtn { glyph: "+"; size-px: 44px; clicked => { root.route = 4; } }
+                }
+            }
+        }
+
+        // Sidebar (248px)
+        Rectangle {
+            width: 248px;
+            background: #111318;
+            border-width: 1px;
+            border-color: #ffffff0e;
+
+            VerticalLayout {
+                padding: 12px;
+                spacing: 6px;
+
+                LineEdit { placeholder-text: "Найти пользователя"; }
+                Rectangle { height: 4px; }
+                NavItem { label: "Главная"; glyph: "H"; active: root.route == 0; clicked => { root.route = 0; } }
+                NavItem { label: "Друзья"; glyph: "F"; active: root.route == 1; clicked => { root.route = 1; } }
+                NavItem { label: "Голосовое лобби"; glyph: "V"; active: root.route == 3; clicked => { root.route = 3; } }
+
+                Rectangle { height: 10px; }
+                Text { text: "ПЕРЕПИСКИ"; color: #636b75; font-size: 11px; font-weight: 700; }
+                NavItem { label: "общий"; glyph: "#"; active: root.route == 2; clicked => { root.route = 2; } }
+
+                Rectangle { vertical-stretch: 1; }
+
+                // Docked Voice Bar when in Voice Lobby
+                if root.route == 3 : Rectangle {
+                    border-radius: 10px;
+                    background: #171b22;
+                    border-width: 1px;
+                    border-color: #23a55a55;
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 8px;
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text { text: "● Голосовая связь"; color: #23a55a; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                            CircleIconBtn { glyph: "X"; size-px: 26px; danger: true; clicked => { root.route = 0; } }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            SecondaryBtn { label: root.camera-on ? "Кам: ВКЛ" : "Камера"; clicked => { root.camera-on = !root.camera-on; } }
+                            SecondaryBtn { label: root.screen-sharing ? "Экр: ВКЛ" : "Экран"; clicked => { root.screen-sharing = !root.screen-sharing; } }
+                        }
+                    }
+                }
+
+                // User Panel
+                Rectangle {
+                    height: 54px;
+                    border-radius: 10px;
+                    background: #0b0c0f;
+                    border-width: 1px;
+                    border-color: #ffffff10;
+
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 8px;
+                        alignment: space-between;
+
+                        VerticalLayout {
+                            alignment: center;
+                            Text { text: root.user-name; color: #ffffff; font-size: 13px; font-weight: 700; }
+                            Text {
+                                text: root.is-authenticated ? "● В сети" : "● Офлайн";
+                                color: root.is-authenticated ? #23a55a : #8b949e;
+                                font-size: 11px;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: center;
+                            CircleIconBtn { glyph: root.muted ? "M" : "V"; size-px: 30px; danger: root.muted; clicked => { root.muted = !root.muted; } }
+                            CircleIconBtn { glyph: "H"; size-px: 30px; danger: root.deafened; clicked => { root.deafened = !root.deafened; if (root.deafened) { root.muted = true; } } }
+                            CircleIconBtn { glyph: "S"; size-px: 30px; clicked => { root.route = 5; } }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Main Content Pane
+        Rectangle {
+            horizontal-stretch: 1;
+            background: #0f1115;
+
+            VerticalLayout {
+                if root.status-banner != "" : Rectangle {
+                    height: 40px;
+                    background: #231610;
+                    border-width: 1px;
+                    border-color: #ff550066;
+                    HorizontalLayout {
+                        padding-left: 18px;
+                        padding-right: 18px;
+                        alignment: space-between;
+                        Text { text: root.status-banner; color: #ff924d; font-size: 12px; vertical-alignment: center; }
+                        CircleIconBtn { glyph: "X"; size-px: 26px; clicked => { root.dismiss-banner(); } }
+                    }
+                }
+
+                // 0: OVERVIEW
+                if root.route == 0 : VerticalLayout {
+                    Rectangle {
+                        height: 54px;
+                        border-width: 1px;
+                        border-color: #ffffff0e;
+                        HorizontalLayout {
+                            padding-left: 24px;
+                            padding-right: 24px;
+                            alignment: space-between;
+                            Text { text: "Главная"; color: #ffffff; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+                            if !root.is-authenticated : PrimaryBtn { label: "Войти"; clicked => { root.route = 4; } }
+                        }
+                    }
+
+                    ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            padding: 26px;
+                            spacing: 18px;
+                            alignment: start;
+
+                            // Hero Banner
+                            Rectangle {
+                                height: 228px;
+                                border-radius: 14px;
+                                clip: true;
+                                border-width: 1px;
+                                border-color: #ffffff16;
+                                drop-shadow-blur: 24px;
+                                drop-shadow-offset-y: 8px;
+                                drop-shadow-color: #00000080;
+
+                                Image {
+                                    source: @image-url("../../../assets/bram-hero.webp");
+                                    width: 100%; height: 100%;
+                                    image-fit: cover;
+                                }
+                                Rectangle {
+                                    width: 100%; height: 100%;
+                                    background: @linear-gradient(90deg, #0b0c0ef2 0%, #0b0c0eb5 54%, #0b0c0e14 100%);
+                                    VerticalLayout {
+                                        padding: 30px;
+                                        spacing: 10px;
+                                        alignment: center;
+                                        Text { text: "Твоя команда на связи"; color: #ffffff; font-size: 30px; font-weight: 800; }
+                                        Text { text: "Создай сервер для друзей или присоединяйся по приглашению."; color: #cbd5e1; font-size: 14px; }
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            padding-top: 6px;
+                                            alignment: start;
+                                            PrimaryBtn { label: "+ Создать сервер"; clicked => { root.route = 4; } }
+                                            SecondaryBtn { label: "Голосовое лобби"; clicked => { root.route = 3; } }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 3 + 1 Grid
+                            HorizontalLayout {
+                                spacing: 14px;
+                                HorizontalLayout {
+                                    horizontal-stretch: 3;
+                                    spacing: 12px;
+                                    ActionCard { title: "Создать сервер"; subtitle: "Соберите свою команду"; glow-color: #5c240d; glyph: "+"; clicked => { root.route = 4; } }
+                                    ActionCard { title: "Присоединиться"; subtitle: "Войти по приглашению"; glow-color: #213a1c; glyph: "->"; clicked => { root.route = 4; } }
+                                    ActionCard { title: "Найти друзей"; subtitle: "Поиск по имени или нику"; glow-color: #4f1f14; glyph: "@"; clicked => { root.route = 1; } }
+                                }
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 12px;
+                                    Rectangle {
+                                        border-radius: 12px; background: #15181d; border-width: 1px; border-color: #ffffff12;
+                                        VerticalLayout {
+                                            padding: 14px; spacing: 6px;
+                                            Text { text: "Голосовая связь"; color: #ffffff; font-size: 13px; font-weight: 700; }
+                                            Text { text: "Выбери голосовой канал или открой лобби."; color: #8b949e; font-size: 12px; wrap: word-wrap; }
+                                        }
+                                    }
+                                    Rectangle {
+                                        border-radius: 12px; background: #15181d; border-width: 1px; border-color: #ffffff12;
+                                        VerticalLayout {
+                                            padding: 14px; spacing: 6px;
+                                            Text { text: "Друзья в сети"; color: #ffffff; font-size: 13px; font-weight: 700; }
+                                            Text { text: "Пока никого нет в сети."; color: #8b949e; font-size: 12px; }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Quick-Join Bar
+                            Rectangle {
+                                border-radius: 12px;
+                                background: #15181d;
+                                border-width: 1px;
+                                border-color: #ffffff12;
+                                HorizontalLayout {
+                                    padding: 16px;
+                                    spacing: 12px;
+                                    alignment: space-between;
+                                    Text { text: "Мои серверы"; color: #ffffff; font-size: 14px; font-weight: 700; vertical-alignment: center; }
+                                    LineEdit { horizontal-stretch: 1; text <=> root.invite-code; placeholder-text: "Код приглашения (bram://invite/...)"; }
+                                    PrimaryBtn { label: "Присоединиться"; clicked => { root.route = 4; } }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 1: FRIENDS
+                if root.route == 1 : VerticalLayout {
+                    padding: 24px;
+                    spacing: 14px;
+                    alignment: start;
+                    Text { text: "Друзья"; color: #ffffff; font-size: 20px; font-weight: 700; }
+                    Rectangle {
+                        border-radius: 12px; background: #15181d; border-width: 1px; border-color: #ffffff12;
+                        VerticalLayout {
+                            padding: 18px;
+                            Text { text: "Войдите в аккаунт, чтобы увидеть список друзей и запросы."; color: #8b949e; font-size: 13px; }
+                        }
+                    }
+                }
+
+                // 2: CHAT
+                if root.route == 2 : VerticalLayout {
+                    Rectangle {
+                        height: 52px;
+                        border-width: 1px;
+                        border-color: #ffffff0e;
+                        HorizontalLayout {
+                            padding-left: 20px; padding-right: 20px; alignment: space-between;
+                            Text { text: "# общий"; color: #ffffff; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+                            Text { text: "E2EE READY"; color: #23a55a; font-size: 11px; font-weight: 700; vertical-alignment: center; }
+                        }
+                    }
+
+                    ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            padding: 20px;
+                            spacing: 12px;
+                            alignment: end;
+                            Text { text: "Добро пожаловать в #общий!"; color: #ffffff; font-size: 22px; font-weight: 700; }
+                            Text { text: "Это начало канала."; color: #8b949e; font-size: 13px; }
+
+                            for m in root.messages : HorizontalLayout {
+                                spacing: 10px;
+                                alignment: start;
+                                Rectangle {
+                                    width: 34px; height: 34px; border-radius: 10px; background: #232730;
+                                    Text { text: m.initials; color: #ffffff; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                }
+                                VerticalLayout {
+                                    spacing: 2px;
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        Text { text: m.author; color: #ffffff; font-size: 13px; font-weight: 700; }
+                                        Text { text: m.timestamp; color: #636b75; font-size: 11px; }
+                                    }
+                                    Text { text: m.content; color: #e6eaf0; font-size: 14px; wrap: word-wrap; }
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        padding: 16px;
+                        spacing: 10px;
+                        LineEdit {
+                            horizontal-stretch: 1;
+                            text <=> root.composer-text;
+                            placeholder-text: "Написать в #общий";
+                            accepted => { root.send-message(); }
+                        }
+                        PrimaryBtn { label: "Отправить"; clicked => { root.send-message(); } }
+                    }
+                }
+
+                // 3: VOICE LOBBY
+                if root.route == 3 : VerticalLayout {
+                    Rectangle {
+                        height: 52px;
+                        border-width: 1px;
+                        border-color: #ffffff0e;
+                        HorizontalLayout {
+                            padding-left: 20px; padding-right: 20px; spacing: 12px; alignment: start;
+                            Text { text: "Общий"; color: #ffffff; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+                            Text { text: "● Подключено"; color: #23a55a; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                            Text { text: root.media-backend; color: #ff924d; font-size: 12px; vertical-alignment: center; }
+                        }
+                    }
+
+                    VerticalLayout {
+                        vertical-stretch: 1;
+                        padding: 20px;
+                        spacing: 16px;
+
+                        Rectangle {
+                            vertical-stretch: 1;
+                            border-radius: 16px;
+                            background: #08090c;
+                            border-width: 1px;
+                            border-color: #ffffff10;
+
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 12px;
+                                HorizontalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 88px; height: 88px; border-radius: 44px;
+                                        background: #1a1e26;
+                                        border-width: 2px;
+                                        border-color: root.muted ? #f23f43 : #23a55a;
+                                        animate border-color { duration: 150ms; }
+                                        Text { text: "BR"; color: #ffffff; font-size: 24px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+                                    }
+                                }
+                                Text { text: root.user-name + (root.muted ? " (мут)" : ""); color: #ffffff; font-size: 14px; font-weight: 600; horizontal-alignment: center; }
+                            }
+                        }
+
+                        // Floating Media Control Dock
+                        HorizontalLayout {
+                            alignment: center;
+                            Rectangle {
+                                height: 60px;
+                                border-radius: 30px;
+                                background: #161920;
+                                border-width: 1px;
+                                border-color: #ffffff14;
+                                drop-shadow-blur: 24px;
+                                drop-shadow-offset-y: 8px;
+                                drop-shadow-color: #00000080;
+
+                                HorizontalLayout {
+                                    padding-left: 16px; padding-right: 16px; spacing: 12px; alignment: center;
+                                    CircleIconBtn { glyph: root.muted ? "M" : "V"; size-px: 42px; danger: root.muted; clicked => { root.muted = !root.muted; } }
+                                    CircleIconBtn { glyph: "H"; size-px: 42px; danger: root.deafened; clicked => { root.deafened = !root.deafened; if (root.deafened) { root.muted = true; } } }
+                                    CircleIconBtn { glyph: "C"; size-px: 42px; active: root.camera-on; clicked => { root.camera-on = !root.camera-on; } }
+                                    CircleIconBtn { glyph: "S"; size-px: 42px; active: root.screen-sharing; clicked => { root.screen-sharing = !root.screen-sharing; } }
+                                    CircleIconBtn { glyph: "X"; size-px: 42px; danger: true; clicked => { root.route = 0; } }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 4: SPLIT-SCREEN AUTH
+                if root.route == 4 : HorizontalLayout {
+                    Rectangle {
+                        horizontal-stretch: 5;
+                        clip: true;
+                        Image { source: @image-url("../../../assets/bram-hero.webp"); width: 100%; height: 100%; image-fit: cover; }
+                        Rectangle {
+                            width: 100%; height: 100%;
+                            background: @linear-gradient(180deg, #0b0c0ed0 0%, #0b0c0e70 55%, #0b0c0ef0 100%);
+                            VerticalLayout {
+                                padding: 36px;
+                                spacing: 12px;
+                                alignment: end;
+                                Text { text: "Твоя команда.\nБез задержек."; color: #ffffff; font-size: 32px; font-weight: 800; }
+                                Text { text: "Нативный Rust-клиент с голосом, стримом 1080p60 и P2P-шифрованием."; color: #cbd5e1; font-size: 14px; }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 4;
+                        background: #0f1115;
+                        VerticalLayout {
+                            padding: 36px;
+                            spacing: 12px;
+                            alignment: center;
+                            Text { text: "Вход в Bram"; color: #ffffff; font-size: 24px; font-weight: 700; }
+                            LineEdit { text <=> root.auth-email; placeholder-text: "Email"; }
+                            LineEdit { text <=> root.auth-password; placeholder-text: "Пароль"; input-type: password; }
+                            HorizontalLayout {
+                                spacing: 10px;
+                                PrimaryBtn { label: "Войти"; clicked => { root.submit-auth(); } }
+                                SecondaryBtn {
+                                    label: root.show-server-config ? "Скрыть сервер" : "Сервер Supabase";
+                                    clicked => { root.show-server-config = !root.show-server-config; }
+                                }
+                            }
+                            if root.show-server-config : VerticalLayout {
+                                spacing: 8px;
+                                LineEdit { text <=> root.supabase-url; placeholder-text: "Supabase URL"; }
+                                LineEdit { text <=> root.supabase-key; placeholder-text: "Supabase Anon Key"; }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

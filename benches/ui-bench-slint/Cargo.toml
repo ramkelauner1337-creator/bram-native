@@ -1,0 +1,12 @@
+[workspace]
+
+[package]
+name = "ui-bench-slint"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+slint = "1.19.1"
+
+[build-dependencies]
+slint-build = "1.19.1"
