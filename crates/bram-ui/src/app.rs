@@ -6,12 +6,15 @@ use bram_media::{CaptureConfig, EncoderBackend};
 use bram_p2p::{HybridIdentity, MigrationJournal, MigrationState};
 use bram_storage::SecureStore;
 use bram_supabase::{AuthSession, SupabaseAuthClient, SupabaseConfig, SupabaseRestClient};
+use iced::gradient;
 use iced::widget::{Space, button, column, container, image, row, scrollable, stack, text};
-use iced::{Alignment, Background, Border, Color, ContentFit, Element, Length, Task, Theme};
+use iced::{
+    Alignment, Background, Border, Color, ContentFit, Element, Length, Radians, Task, Theme,
+};
 
 use crate::components::{
-    FONT_BOLD, action_card, avatar_badge, danger_button, ghost_button, icon_pill, lime_hero_button,
-    panel_card, primary_button, status_pill, styled_input,
+    FONT_BOLD, FONT_MONO, action_card, avatar_badge, danger_button, ghost_button, icon_pill,
+    panel_card, primary_button, secondary_button, status_pill, styled_input,
 };
 use crate::theme::BramPalette;
 
@@ -834,21 +837,21 @@ impl BramApp {
 
         let hero_overlay = container(
             column![
-                text("BRAM DESKTOP")
+                text("BRAM // COMPETITIVE VOICE & COMMS")
                     .size(11)
-                    .font(FONT_BOLD)
-                    .color(BramPalette::HERO_LIME),
+                    .font(FONT_MONO)
+                    .color(BramPalette::ACCENT_PRIMARY),
                 text("Твой командный центр для голоса и чатов")
                     .size(28)
                     .font(FONT_BOLD)
                     .color(Color::WHITE),
-                text("Создавай серверы, собирай команду в голосовых комнатах и делись экраном без лишней нагрузки.")
+                text("Собирай состав в голосовых лобби, общайся на серверах и стримь экран 1080p60 без лишней нагрузки.")
                     .size(14)
                     .color(BramPalette::TEXT_PRIMARY),
-                Space::new().height(6),
+                Space::new().height(8),
                 row![
-                    lime_hero_button("Голосовой канал", Message::Navigate(AppRoute::Voice)),
-                    primary_button("Войти в аккаунт", Message::Navigate(AppRoute::Auth)),
+                    primary_button("Голосовое лобби", Message::Navigate(AppRoute::Voice)),
+                    secondary_button("Войти в аккаунт", Message::Navigate(AppRoute::Auth)),
                 ]
                 .spacing(10),
             ]
@@ -857,9 +860,15 @@ impl BramApp {
         .width(Length::Fill)
         .height(230)
         .padding(28)
-        .style(|_| container::Style {
-            background: Some(Background::Color(Color::from_rgba(0.05, 0.06, 0.07, 0.72))),
-            ..Default::default()
+        .style(|_| {
+            let grad = gradient::Linear::new(Radians(std::f32::consts::FRAC_PI_2))
+                .add_stop(0.0, Color::from_rgba(0.04, 0.05, 0.06, 0.94))
+                .add_stop(0.58, Color::from_rgba(0.04, 0.05, 0.06, 0.72))
+                .add_stop(1.0, Color::from_rgba(0.04, 0.05, 0.06, 0.18));
+            container::Style {
+                background: Some(Background::Gradient(grad.into())),
+                ..Default::default()
+            }
         });
 
         let hero = container(stack![hero_img, hero_overlay])
@@ -876,39 +885,24 @@ impl BramApp {
 
         let action_cards = row![
             action_card(
-                "ГОЛОС И ЭКРАН",
+                "VOICE // 1080p60",
                 "Голосовое лобби",
-                "Быстрое подключение к комнате, настройка микрофона и демонстрация экрана 1080p60.",
-                Color::from_rgb(
-                    0x3D as f32 / 255.0,
-                    0x1B as f32 / 255.0,
-                    0x10 as f32 / 255.0
-                ),
-                BramPalette::CARD_INK,
+                "Комнаты с низкой задержкой, управление микрофоном и стрим экрана.",
+                BramPalette::ACCENT_PRIMARY,
                 Message::Navigate(AppRoute::Voice),
             ),
             action_card(
-                "СООБЩЕСТВО",
+                "SOCIAL // SQUAD",
                 "Друзья и чаты",
-                "Добавляй друзей, создавай личные переписки и следи, кто сейчас в сети.",
-                Color::from_rgb(
-                    0x23 as f32 / 255.0,
-                    0x2E as f32 / 255.0,
-                    0x14 as f32 / 255.0
-                ),
-                BramPalette::HERO_LIME,
+                "Личные переписки, статусы игроков и быстрый сбор команды.",
+                BramPalette::STATUS_ONLINE,
                 Message::Navigate(AppRoute::Friends(FriendTab::Online)),
             ),
             action_card(
-                "ПРИВАТНОСТЬ",
+                "SECURITY // E2EE",
                 "Безопасность и P2P",
-                "Управление ключами шифрования, проверка отпечатков и защита сессии.",
-                Color::from_rgb(
-                    0x2A as f32 / 255.0,
-                    0x19 as f32 / 255.0,
-                    0x15 as f32 / 255.0
-                ),
-                BramPalette::ACCENT_HOVER,
+                "Гибридные ключи Ed25519 + ML-DSA-65, TOFU и защищённое хранилище.",
+                BramPalette::CARD_INK,
                 Message::Navigate(AppRoute::Settings(SettingsTab::Security)),
             ),
         ]
@@ -917,9 +911,9 @@ impl BramApp {
         let bottom_deck = row![
             panel_card(
                 column![
-                    text("НЕДАВНИЕ СЕРВЕРЫ И ЧАТЫ")
+                    text("СЕРВЕРЫ И КАНАЛЫ")
                         .size(11)
-                        .font(FONT_BOLD)
+                        .font(FONT_MONO)
                         .color(BramPalette::TEXT_MUTED),
                     text(if self.servers.is_empty() {
                         "Войдите в аккаунт, чтобы загрузить ваши серверы и каналы."
@@ -928,19 +922,24 @@ impl BramApp {
                     })
                     .size(13)
                     .color(BramPalette::TEXT_PRIMARY),
+                    secondary_button("Перейти ко входу", Message::Navigate(AppRoute::Auth)),
                 ]
                 .spacing(10)
                 .into(),
             ),
             panel_card(
                 column![
-                    text("ДРУЗЬЯ В СЕТИ")
+                    text("АКТИВНОСТЬ СОСТАВА")
                         .size(11)
-                        .font(FONT_BOLD)
+                        .font(FONT_MONO)
                         .color(BramPalette::TEXT_MUTED),
-                    text("Здесь появятся друзья онлайн и активные игровые сессии.")
+                    text("Здесь отображаются друзья в сети и текущие голосовые комнаты.")
                         .size(13)
                         .color(BramPalette::TEXT_PRIMARY),
+                    secondary_button(
+                        "Открыть друзей",
+                        Message::Navigate(AppRoute::Friends(FriendTab::Online))
+                    ),
                 ]
                 .spacing(10)
                 .into(),
@@ -1118,7 +1117,10 @@ impl BramApp {
                 row![
                     text("VOICE & SCREEN LOBBY").size(16).color(Color::WHITE),
                     Space::new().width(Length::Fill),
-                    status_pill(self.gpu_adapter_summary.clone(), BramPalette::HERO_LIME),
+                    status_pill(
+                        self.gpu_adapter_summary.clone(),
+                        BramPalette::ACCENT_PRIMARY
+                    ),
                 ]
                 .align_y(Alignment::Center),
                 Space::new().height(20),
@@ -1151,7 +1153,7 @@ impl BramApp {
                                     "STANDBY"
                                 },
                                 if self.screen_sharing {
-                                    BramPalette::HERO_LIME
+                                    BramPalette::STATUS_ONLINE
                                 } else {
                                     BramPalette::TEXT_MUTED
                                 }

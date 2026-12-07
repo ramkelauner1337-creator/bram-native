@@ -1,10 +1,10 @@
 use iced::Color;
 
-/// FACEIT Desktop + Discord Tactical Dark Palette for Bram Native.
+/// Discord + FACEIT Unified Tactical Dark Palette (zero color clash).
 pub struct BramPalette;
 
 impl BramPalette {
-    // Structural depth (void -> canvas -> surface -> elevated -> hover)
+    // 5-tier dark elevation
     pub const BG_VOID: Color = Color::from_rgb(
         0x0B as f32 / 255.0,
         0x0C as f32 / 255.0,
@@ -30,18 +30,18 @@ impl BramPalette {
         0x22 as f32 / 255.0,
         0x29 as f32 / 255.0,
     );
-    pub const BG_GLASS_STRONG: Color = Color::from_rgb(
+    pub const BG_INPUT: Color = Color::from_rgb(
+        0x0D as f32 / 255.0,
         0x0F as f32 / 255.0,
-        0x11 as f32 / 255.0,
-        0x14 as f32 / 255.0,
-    );
-    pub const BG_HERO: Color = Color::from_rgb(
-        0x16 as f32 / 255.0,
-        0x13 as f32 / 255.0,
         0x12 as f32 / 255.0,
     );
+    pub const BG_GLASS_STRONG: Color = Color::from_rgb(
+        0x0E as f32 / 255.0,
+        0x10 as f32 / 255.0,
+        0x13 as f32 / 255.0,
+    );
 
-    // FACEIT Esports Orange + Bram Tactical Lime
+    // Single Brand Accent (FACEIT Warm Esports Orange)
     pub const ACCENT_PRIMARY: Color = Color::from_rgb(
         0xFF as f32 / 255.0,
         0x55 as f32 / 255.0,
@@ -52,24 +52,19 @@ impl BramPalette {
         0x6E as f32 / 255.0,
         0x24 as f32 / 255.0,
     );
+    pub const ACCENT_DEEP: Color = Color::from_rgb(
+        0xC9 as f32 / 255.0,
+        0x3D as f32 / 255.0,
+        0x00 as f32 / 255.0,
+    );
     pub const ACCENT_SOFT: Color = Color::from_rgba(1.0, 0x55 as f32 / 255.0, 0.0, 0.14);
-    pub const HERO_LIME: Color = Color::from_rgb(
-        0xCE as f32 / 255.0,
-        0xF3 as f32 / 255.0,
-        0x59 as f32 / 255.0,
-    );
-    pub const HERO_LIME_TEXT: Color = Color::from_rgb(
-        0x0E as f32 / 255.0,
-        0x12 as f32 / 255.0,
-        0x06 as f32 / 255.0,
-    );
     pub const CARD_INK: Color = Color::from_rgb(
         0xFF as f32 / 255.0,
-        0x9B as f32 / 255.0,
-        0x54 as f32 / 255.0,
+        0x92 as f32 / 255.0,
+        0x4D as f32 / 255.0,
     );
 
-    // Typography & Borders
+    // Typography & Hairline Borders
     pub const TEXT_PRIMARY: Color = Color::from_rgb(
         0xE6 as f32 / 255.0,
         0xEA as f32 / 255.0,
@@ -80,10 +75,15 @@ impl BramPalette {
         0x94 as f32 / 255.0,
         0x9E as f32 / 255.0,
     );
-    pub const BORDER_SUBTLE: Color = Color::from_rgba(1.0, 1.0, 1.0, 0.07);
-    pub const BORDER_ACCENT: Color = Color::from_rgba(1.0, 0x55 as f32 / 255.0, 0.0, 0.45);
+    pub const TEXT_DIM: Color = Color::from_rgb(
+        0x63 as f32 / 255.0,
+        0x6B as f32 / 255.0,
+        0x75 as f32 / 255.0,
+    );
+    pub const BORDER_SUBTLE: Color = Color::from_rgba(1.0, 1.0, 1.0, 0.06);
+    pub const BORDER_ACCENT: Color = Color::from_rgba(1.0, 0x55 as f32 / 255.0, 0.0, 0.48);
 
-    // Semantic Status (Discord-grade)
+    // Strict Semantic Statuses
     pub const STATUS_ONLINE: Color = Color::from_rgb(
         0x23 as f32 / 255.0,
         0xA5 as f32 / 255.0,
