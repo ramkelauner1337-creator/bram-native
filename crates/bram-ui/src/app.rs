@@ -27,6 +27,11 @@ const LOGO_PNG: &[u8] = include_bytes!("../../../assets/logo.png");
 pub fn run() -> iced::Result {
     iced::application(BramApp::boot, BramApp::update, BramApp::view)
         .title("Bram")
+        .window(iced::window::Settings {
+            size: iced::Size::new(1280.0, 780.0),
+            min_size: Some(iced::Size::new(960.0, 620.0)),
+            ..Default::default()
+        })
         .theme(|_: &BramApp| Theme::Dark)
         .run()
 }
