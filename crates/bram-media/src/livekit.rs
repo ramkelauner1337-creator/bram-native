@@ -1,4 +1,6 @@
+use livekit::{Room, RoomEvent, RoomOptions};
 use serde::{Deserialize, Serialize};
+use tokio::sync::mpsc::UnboundedReceiver;
 
 /// Matches the JSON response returned by Supabase Edge Function `livekit-token`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -14,4 +16,12 @@ pub enum LiveKitRoomState {
     Connecting,
     Connected,
     Reconnecting,
+}
+
+/// Connects to a LiveKit SFU room using the official native Rust SDK (`livekit 0.13.0`).
+pub async fn connect_room(
+    url: &str,
+    token: &str,
+) -> Result<(Room, UnboundedReceiver<RoomEvent>), livekit::RoomError> {
+    Room::connect(url, token, RoomOptions::default()).await
 }

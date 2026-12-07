@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+livekit = "0.13.0"
 serde.workspace = true
 
 [target.'cfg(windows)'.dependencies]
