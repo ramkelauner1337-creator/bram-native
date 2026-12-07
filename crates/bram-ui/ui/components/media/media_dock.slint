@@ -1,0 +1,34 @@
+import { MonolithColors } from "../../theme/colors.slint";
+import { MonolithIconBtn } from "../buttons/monolith_button.slint";
+
+export component MediaControlDock inherits Rectangle {
+    in-out property <bool> muted: false;
+    in-out property <bool> deafened: false;
+    in-out property <bool> camera-on: false;
+    in-out property <bool> screen-sharing: false;
+    callback hangup;
+    callback open-settings;
+
+    height: 60px;
+    border-radius: 30px;
+    background: MonolithColors.elevated;
+    border-width: 1px;
+    border-color: MonolithColors.border;
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: #00000080;
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 12px;
+        alignment: center;
+
+        MonolithIconBtn { glyph: root.muted ? "M" : "V"; size-px: 42px; danger: root.muted; clicked => { root.muted = !root.muted; } }
+        MonolithIconBtn { glyph: "H"; size-px: 42px; danger: root.deafened; clicked => { root.deafened = !root.deafened; if (root.deafened) { root.muted = true; } } }
+        MonolithIconBtn { glyph: "C"; size-px: 42px; active: root.camera-on; clicked => { root.camera-on = !root.camera-on; } }
+        MonolithIconBtn { glyph: "S"; size-px: 42px; active: root.screen-sharing; clicked => { root.screen-sharing = !root.screen-sharing; } }
+        MonolithIconBtn { glyph: "G"; size-px: 42px; clicked => { root.open-settings(); } }
+        MonolithIconBtn { glyph: "X"; size-px: 42px; danger: true; clicked => { root.hangup(); } }
+    }
+}

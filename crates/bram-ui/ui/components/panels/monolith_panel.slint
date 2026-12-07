@@ -1,0 +1,21 @@
+import { MonolithColors } from "../../theme/colors.slint";
+import { MonolithSpace } from "../../theme/spacing.slint";
+
+export component MonolithIsland inherits Rectangle {
+    border-radius: MonolithSpace.radius-lg;
+    background: MonolithColors.graphite;
+    border-width: 1px;
+    border-color: MonolithColors.border;
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: #00000066;
+    clip: true;
+}
+
+export component MonolithCard inherits Rectangle {
+    border-radius: MonolithSpace.radius-md;
+    background: MonolithColors.elevated;
+    border-width: 1px;
+    border-color: MonolithColors.border;
+    clip: true;
+}

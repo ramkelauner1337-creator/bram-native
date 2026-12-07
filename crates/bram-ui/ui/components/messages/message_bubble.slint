@@ -1,0 +1,55 @@
+import { MonolithColors } from "../../theme/colors.slint";
+import { MonolithSpace } from "../../theme/spacing.slint";
+
+export struct MonolithMessage {
+    author: string,
+    initials: string,
+    timestamp: string,
+    content: string,
+    outgoing: bool,
+}
+
+export component MessageBubble inherits HorizontalLayout {
+    in property <MonolithMessage> msg;
+
+    alignment: msg.outgoing ? end : start;
+    spacing: 10px;
+
+    if !msg.outgoing : Rectangle {
+        width: 32px; height: 32px; border-radius: 16px;
+        background: MonolithColors.elevated-hover;
+        border-width: 1px; border-color: MonolithColors.border;
+        Text { text: msg.initials; color: MonolithColors.text-primary; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+    }
+
+    Rectangle {
+        max-width: 520px;
+        border-radius: MonolithSpace.radius-md;
+        background: msg.outgoing ? MonolithColors.violet-soft : MonolithColors.elevated;
+        border-width: 1px;
+        border-color: msg.outgoing ? MonolithColors.violet-border : MonolithColors.border;
+
+        VerticalLayout {
+            padding: 12px;
+            spacing: 4px;
+            if !msg.outgoing : Text {
+                text: msg.author;
+                color: MonolithColors.violet-active;
+                font-size: 12px;
+                font-weight: 600;
+            }
+            Text {
+                text: msg.content;
+                color: MonolithColors.text-primary;
+                font-size: 14px;
+                wrap: word-wrap;
+            }
+            Text {
+                text: msg.timestamp;
+                color: MonolithColors.text-muted;
+                font-size: 10px;
+                horizontal-alignment: right;
+            }
+        }
+    }
+}

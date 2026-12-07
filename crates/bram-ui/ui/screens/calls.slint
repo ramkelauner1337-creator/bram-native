@@ -1,0 +1,60 @@
+import { MonolithColors } from "../theme/colors.slint";
+import { MonolithIsland } from "../components/panels/monolith_panel.slint";
+import { MediaControlDock } from "../components/media/media_dock.slint";
+
+export component CallsScreen inherits VerticalLayout {
+    in property <string> user-name: "RAMKELAUNER";
+    in property <string> media-backend: "NVENC 1080p60";
+    in-out property <bool> muted: false;
+    in-out property <bool> deafened: false;
+    in-out property <bool> camera-on: false;
+    in-out property <bool> screen-sharing: false;
+    callback hangup;
+    callback open-settings;
+
+    spacing: 14px;
+
+    MonolithIsland {
+        height: 54px;
+        HorizontalLayout {
+            padding-left: 18px; padding-right: 18px; alignment: space-between;
+            HorizontalLayout {
+                spacing: 12px; alignment: center;
+                Text { text: "Voice & Screen Session"; color: MonolithColors.text-primary; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+                Text { text: "● Ready"; color: MonolithColors.online; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+            }
+            Text { text: root.media-backend; color: MonolithColors.violet-active; font-size: 12px; vertical-alignment: center; }
+        }
+    }
+
+    MonolithIsland {
+        vertical-stretch: 1;
+        VerticalLayout {
+            alignment: center;
+            spacing: 14px;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 96px; height: 96px; border-radius: 48px;
+                    background: MonolithColors.elevated;
+                    border-width: 3px;
+                    border-color: root.muted ? MonolithColors.danger : MonolithColors.violet;
+                    Text { text: "BR"; color: #ffffff; font-size: 26px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+            Text { text: root.user-name + (root.muted ? " (Muted)" : ""); color: MonolithColors.text-primary; font-size: 15px; font-weight: 600; horizontal-alignment: center; }
+        }
+    }
+
+    HorizontalLayout {
+        alignment: center;
+        MediaControlDock {
+            muted <=> root.muted;
+            deafened <=> root.deafened;
+            camera-on <=> root.camera-on;
+            screen-sharing <=> root.screen-sharing;
+            hangup => { root.hangup(); }
+            open-settings => { root.open-settings(); }
+        }
+    }
+}

@@ -1,0 +1,26 @@
+import { MonolithColors } from "../../theme/colors.slint";
+import { MonolithIconBtn } from "../buttons/monolith_button.slint";
+
+export component NoticeBar inherits Rectangle {
+    in property <string> message;
+    callback dismiss;
+
+    height: 42px;
+    border-radius: 12px;
+    background: MonolithColors.violet-soft;
+    border-width: 1px;
+    border-color: MonolithColors.violet-border;
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 10px;
+        alignment: space-between;
+        Text {
+            text: root.message;
+            color: MonolithColors.text-primary;
+            font-size: 13px;
+            vertical-alignment: center;
+        }
+        MonolithIconBtn { glyph: "X"; size-px: 26px; clicked => { root.dismiss(); } }
+    }
+}

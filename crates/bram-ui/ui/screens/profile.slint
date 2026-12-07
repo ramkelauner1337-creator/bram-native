@@ -1,0 +1,45 @@
+import { LineEdit } from "std-widgets.slint";
+import { MonolithColors } from "../theme/colors.slint";
+import { MonolithIsland } from "../components/panels/monolith_panel.slint";
+
+export component ProfileScreen inherits VerticalLayout {
+    in-out property <string> user-name: "RAMKELAUNER";
+    in-out property <string> user-status: "В сети";
+
+    spacing: 16px;
+    alignment: start;
+
+    Text { text: "Profile"; color: MonolithColors.text-primary; font-size: 22px; font-weight: 700; }
+
+    HorizontalLayout {
+        spacing: 16px;
+
+        MonolithIsland {
+            horizontal-stretch: 1;
+            VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                Text { text: "DISPLAY NAME"; color: MonolithColors.text-secondary; font-size: 11px; font-weight: 700; }
+                LineEdit { text <=> root.user-name; placeholder-text: "Имя"; }
+                Text { text: "STATUS"; color: MonolithColors.text-secondary; font-size: 11px; font-weight: 700; }
+                LineEdit { text <=> root.user-status; placeholder-text: "Статус"; }
+            }
+        }
+
+        MonolithIsland {
+            width: 280px;
+            VerticalLayout {
+                Rectangle {
+                    height: 84px;
+                    background: @linear-gradient(135deg, #8B5CF6 0%, #4C1D95 100%);
+                }
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 6px;
+                    Text { text: root.user-name; color: MonolithColors.text-primary; font-size: 16px; font-weight: 700; }
+                    Text { text: root.user-status; color: MonolithColors.online; font-size: 12px; }
+                }
+            }
+        }
+    }
+}

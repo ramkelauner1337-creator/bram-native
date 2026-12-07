@@ -1,0 +1,91 @@
+import { LineEdit } from "std-widgets.slint";
+import { MonolithColors } from "../theme/colors.slint";
+import { MonolithIsland } from "../components/panels/monolith_panel.slint";
+import { MonolithPrimaryBtn, MonolithGhostBtn } from "../components/buttons/monolith_button.slint";
+
+export component SettingsScreen inherits VerticalLayout {
+    in-out property <int> tab: 0;
+    in property <string> p2p-fingerprint: "не задана";
+    in property <string> migration-state: "Idle";
+    in property <string> media-backend: "NVENC 1080p60";
+    in-out property <bool> ptt-enabled: false;
+
+    in-out property <string> supabase-url: "";
+    in-out property <string> supabase-key: "";
+    in-out property <string> auth-email: "";
+    in-out property <string> auth-password: "";
+
+    callback generate-p2p;
+    callback submit-auth;
+    callback sign-out;
+
+    spacing: 16px;
+    alignment: start;
+
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        MonolithGhostBtn { label: "Security & P2P"; active: root.tab == 0; clicked => { root.tab = 0; } }
+        MonolithGhostBtn { label: "Voice & Media"; active: root.tab == 1; clicked => { root.tab = 1; } }
+        MonolithGhostBtn { label: "Supabase Account"; active: root.tab == 2; clicked => { root.tab = 2; } }
+        MonolithGhostBtn { label: "About / License"; active: root.tab == 3; clicked => { root.tab = 3; } }
+    }
+
+    if root.tab == 0 : MonolithIsland {
+        VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+            Text { text: "Post-Quantum P2P Identity (Ed25519 + ML-DSA-65)"; color: MonolithColors.text-primary; font-size: 15px; font-weight: 700; }
+            Text { text: "Fingerprint: " + root.p2p-fingerprint; color: MonolithColors.violet-active; font-size: 12px; wrap: word-wrap; }
+            Text { text: "DPAPI Migration Journal: " + root.migration-state; color: MonolithColors.text-secondary; font-size: 12px; }
+            HorizontalLayout {
+                alignment: start;
+                MonolithPrimaryBtn { label: "Сгенерировать P2P Identity"; clicked => { root.generate-p2p(); } }
+            }
+        }
+    }
+
+    if root.tab == 1 : MonolithIsland {
+        VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+            Text { text: "Media Engine: " + root.media-backend; color: MonolithColors.online; font-size: 14px; font-weight: 600; }
+            HorizontalLayout {
+                alignment: start;
+                MonolithGhostBtn {
+                    label: root.ptt-enabled ? "Push-to-Talk: ВКЛ" : "Push-to-Talk: ВЫКЛ";
+                    active: root.ptt-enabled;
+                    clicked => { root.ptt-enabled = !root.ptt-enabled; }
+                }
+            }
+        }
+    }
+
+    if root.tab == 2 : MonolithIsland {
+        VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+            Text { text: "Supabase Authentication"; color: MonolithColors.text-primary; font-size: 16px; font-weight: 700; }
+            LineEdit { text <=> root.auth-email; placeholder-text: "Email"; }
+            LineEdit { text <=> root.auth-password; placeholder-text: "Пароль"; input-type: password; }
+            LineEdit { text <=> root.supabase-url; placeholder-text: "Supabase URL"; }
+            LineEdit { text <=> root.supabase-key; placeholder-text: "Supabase Anon Key"; }
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+                MonolithPrimaryBtn { label: "Войти"; clicked => { root.submit-auth(); } }
+                MonolithGhostBtn { label: "Выйти"; clicked => { root.sign-out(); } }
+            }
+        }
+    }
+
+    if root.tab == 3 : MonolithIsland {
+        VerticalLayout {
+            padding: 20px;
+            spacing: 10px;
+            Text { text: "Bram Native — MONOLITH"; color: MonolithColors.text-primary; font-size: 16px; font-weight: 700; }
+            Text { text: "Made with Slint (v1.19.1) — Royalty-Free Desktop License"; color: MonolithColors.violet-active; font-size: 13px; font-weight: 600; }
+            Text { text: "100% Native Rust Desktop Client (Windows 11 x64). Zero Electron, Zero WebView2."; color: MonolithColors.text-secondary; font-size: 12px; }
+        }
+    }
+}

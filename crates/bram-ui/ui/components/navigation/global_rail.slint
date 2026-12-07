@@ -1,0 +1,123 @@
+import { MonolithColors } from "../../theme/colors.slint";
+import { MonolithSpace } from "../../theme/spacing.slint";
+import { MonolithMotion } from "../../theme/motion.slint";
+
+component RailItem inherits Rectangle {
+    in property <string> label;
+    in property <string> glyph;
+    in property <bool> expanded: true;
+    in property <bool> active: false;
+    callback clicked;
+
+    height: 42px;
+    border-radius: MonolithSpace.radius-md;
+    background: active ? MonolithColors.violet : (ta.has-hover ? MonolithColors.elevated : transparent);
+    drop-shadow-blur: active ? 16px : 0px;
+    drop-shadow-color: #8B5CF655;
+
+    animate background, drop-shadow-blur { duration: MonolithMotion.fast; easing: ease-out; }
+
+    ta := TouchArea { clicked => { root.clicked(); } }
+
+    HorizontalLayout {
+        padding-left: root.expanded ? 12px : 0px;
+        padding-right: root.expanded ? 12px : 0px;
+        spacing: 12px;
+        alignment: root.expanded ? start : center;
+
+        Text {
+            text: root.glyph;
+            color: active ? #ffffff : (ta.has-hover ? MonolithColors.text-primary : MonolithColors.text-secondary);
+            font-size: 14px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+
+        if root.expanded : Text {
+            text: root.label;
+            color: active ? #ffffff : (ta.has-hover ? MonolithColors.text-primary : MonolithColors.text-secondary);
+            font-size: 13px;
+            font-weight: active ? 600 : 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component GlobalRail inherits Rectangle {
+    in-out property <bool> expanded: true;
+    in-out property <int> active-route: 0;
+    in property <bool> is-authenticated: false;
+    callback select-route(int);
+
+    width: expanded ? 216px : 68px;
+    border-radius: MonolithSpace.radius-lg;
+    background: MonolithColors.graphite;
+    border-width: 1px;
+    border-color: MonolithColors.border;
+    clip: true;
+
+    animate width { duration: MonolithMotion.rail; easing: ease-in-out; }
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+
+        // Brand + Collapse toggle (Taurus-inspired)
+        HorizontalLayout {
+            alignment: root.expanded ? space-between : center;
+            spacing: 8px;
+
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: center;
+                Rectangle {
+                    width: 34px; height: 34px; border-radius: 10px;
+                    background: @linear-gradient(135deg, #8B5CF6 0%, #6D28D9 100%);
+                    Text { text: "B"; color: #ffffff; font-size: 16px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+                }
+                if root.expanded : VerticalLayout {
+                    alignment: center;
+                    Text { text: "BRAM"; color: MonolithColors.text-primary; font-size: 14px; font-weight: 800; }
+                    Text { text: "MONOLITH"; color: MonolithColors.violet-active; font-size: 9px; font-weight: 700; }
+                }
+            }
+
+            if root.expanded : Rectangle {
+                width: 28px; height: 28px; border-radius: 14px;
+                background: toggle-ta.has-hover ? MonolithColors.elevated-hover : MonolithColors.elevated;
+                border-width: 1px; border-color: MonolithColors.border;
+                toggle-ta := TouchArea { clicked => { root.expanded = false; } }
+                Text { text: "<"; color: MonolithColors.text-secondary; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+            }
+        }
+
+        if !root.expanded : HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 28px; height: 28px; border-radius: 14px;
+                background: exp-ta.has-hover ? MonolithColors.elevated-hover : MonolithColors.elevated;
+                border-width: 1px; border-color: MonolithColors.border;
+                exp-ta := TouchArea { clicked => { root.expanded = true; } }
+                Text { text: ">"; color: MonolithColors.text-secondary; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+            }
+        }
+
+        Rectangle { height: 1px; background: MonolithColors.border-subtle; }
+
+        RailItem { label: "Inbox"; glyph: "IN"; expanded: root.expanded; active: root.active-route == 0; clicked => { root.select-route(0); } }
+        RailItem { label: "Spaces"; glyph: "SP"; expanded: root.expanded; active: root.active-route == 1; clicked => { root.select-route(1); } }
+        RailItem { label: "Calls"; glyph: "VC"; expanded: root.expanded; active: root.active-route == 2; clicked => { root.select-route(2); } }
+        RailItem { label: "Profile"; glyph: "PR"; expanded: root.expanded; active: root.active-route == 3; clicked => { root.select-route(3); } }
+        RailItem { label: "Settings"; glyph: "ST"; expanded: root.expanded; active: root.active-route == 4; clicked => { root.select-route(4); } }
+
+        Rectangle { vertical-stretch: 1; }
+
+        RailItem {
+            label: root.is-authenticated ? "Online" : "Sign In";
+            glyph: root.is-authenticated ? "●" : "->";
+            expanded: root.expanded;
+            active: root.active-route == 5;
+            clicked => { root.select-route(5); }
+        }
+    }
+}

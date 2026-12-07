@@ -1,0 +1,89 @@
+import { MonolithColors } from "../../theme/colors.slint";
+import { MonolithSpace } from "../../theme/spacing.slint";
+import { MonolithMotion } from "../../theme/motion.slint";
+
+export component MonolithPrimaryBtn inherits Rectangle {
+    in property <string> label;
+    callback clicked;
+
+    height: 38px;
+    border-radius: MonolithSpace.radius-md;
+    background: ta.pressed ? MonolithColors.violet-active : (ta.has-hover ? MonolithColors.violet-hover : MonolithColors.violet);
+    drop-shadow-blur: ta.has-hover ? 18px : 10px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: #8B5CF644;
+
+    animate background, drop-shadow-blur { duration: MonolithMotion.fast; easing: ease-out; }
+
+    ta := TouchArea { clicked => { root.clicked(); } }
+
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 18px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: #ffffff;
+            font-size: 13px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component MonolithGhostBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked;
+
+    height: 36px;
+    border-radius: MonolithSpace.radius-md;
+    background: active ? MonolithColors.violet-soft : (ta.has-hover ? MonolithColors.elevated-hover : MonolithColors.elevated);
+    border-width: 1px;
+    border-color: active ? MonolithColors.violet-border : MonolithColors.border;
+
+    animate background, border-color { duration: MonolithMotion.fast; easing: ease-out; }
+
+    ta := TouchArea { clicked => { root.clicked(); } }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: active ? MonolithColors.text-primary : MonolithColors.text-secondary;
+            font-size: 13px;
+            font-weight: active ? 600 : 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component MonolithIconBtn inherits Rectangle {
+    in property <string> glyph;
+    in property <length> size-px: 36px;
+    in property <bool> active: false;
+    in property <bool> danger: false;
+    callback clicked;
+
+    width: size-px;
+    height: size-px;
+    border-radius: size-px / 2;
+    background: danger ? MonolithColors.danger : (active ? MonolithColors.violet : (ta.has-hover ? MonolithColors.elevated-hover : MonolithColors.elevated));
+    border-width: 1px;
+    border-color: danger ? MonolithColors.danger : (active ? MonolithColors.violet-active : MonolithColors.border);
+
+    animate background, border-color { duration: MonolithMotion.fast; easing: ease-out; }
+
+    ta := TouchArea { clicked => { root.clicked(); } }
+
+    Text {
+        text: root.glyph;
+        color: #ffffff;
+        font-size: 13px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}

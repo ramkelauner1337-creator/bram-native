@@ -1,0 +1,102 @@
+import { LineEdit, ScrollView } from "std-widgets.slint";
+import { MonolithColors } from "../theme/colors.slint";
+import { MonolithSpace } from "../theme/spacing.slint";
+import { MonolithIsland } from "../components/panels/monolith_panel.slint";
+import { MonolithIconBtn } from "../components/buttons/monolith_button.slint";
+import { MonolithMessage, MessageBubble } from "../components/messages/message_bubble.slint";
+
+export component ChatScreen inherits VerticalLayout {
+    in property <string> title: "общий";
+    in property <string> subtitle: "E2EE • Bram Channel";
+    in property <[MonolithMessage]> messages: [];
+    in-out property <string> composer-text: "";
+    callback send-message;
+    callback start-voice;
+
+    spacing: 12px;
+
+    // Floating Top Header Pill (Reference 1)
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: space-between;
+
+        MonolithIsland {
+            horizontal-stretch: 1;
+            height: 58px;
+
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: center;
+                    Rectangle {
+                        width: 36px; height: 36px; border-radius: 18px;
+                        background: MonolithColors.violet-soft;
+                        border-width: 1px; border-color: MonolithColors.violet-border;
+                        Text { text: "#"; color: MonolithColors.violet-active; font-size: 16px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Text { text: root.title; color: MonolithColors.text-primary; font-size: 14px; font-weight: 700; }
+                        Text { text: root.subtitle; color: MonolithColors.text-secondary; font-size: 11px; }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: center;
+                    MonolithIconBtn { glyph: "VC"; size-px: 34px; clicked => { root.start-voice(); } }
+                }
+            }
+        }
+    }
+
+    // Message Stream
+    ScrollView {
+        vertical-stretch: 1;
+        VerticalLayout {
+            padding: 12px;
+            spacing: 12px;
+            alignment: end;
+
+            if root.messages.length == 0 : HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    border-radius: 999px;
+                    background: MonolithColors.elevated;
+                    border-width: 1px;
+                    border-color: MonolithColors.border;
+                    HorizontalLayout {
+                        padding-left: 16px; padding-right: 16px; padding-top: 6px; padding-bottom: 6px;
+                        Text { text: "Начало канала #" + root.title; color: MonolithColors.text-secondary; font-size: 12px; }
+                    }
+                }
+            }
+
+            for m in root.messages : MessageBubble { msg: m; }
+        }
+    }
+
+    // Floating Rounded Composer Dock (Reference 1)
+    MonolithIsland {
+        height: 62px;
+
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 12px;
+            spacing: 10px;
+            alignment: center;
+
+            LineEdit {
+                horizontal-stretch: 1;
+                text <=> root.composer-text;
+                placeholder-text: "Написать в " + root.title + "…";
+                accepted => { root.send-message(); }
+            }
+            MonolithIconBtn { glyph: ">"; size-px: 38px; active: true; clicked => { root.send-message(); } }
+        }
+    }
+}

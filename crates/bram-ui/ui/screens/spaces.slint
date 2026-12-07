@@ -1,0 +1,86 @@
+import { LineEdit, ScrollView } from "std-widgets.slint";
+import { MonolithColors } from "../theme/colors.slint";
+import { MonolithIsland } from "../components/panels/monolith_panel.slint";
+import { MonolithPrimaryBtn, MonolithIconBtn } from "../components/buttons/monolith_button.slint";
+
+export struct MonolithSpaceItem {
+    id: string,
+    name: string,
+    initials: string,
+}
+
+export component SpacesScreen inherits VerticalLayout {
+    in property <[MonolithSpaceItem]> spaces: [];
+    in-out property <string> invite-code: "";
+    callback select-space(string);
+    callback join-space;
+
+    spacing: 14px;
+
+    HorizontalLayout {
+        alignment: space-between;
+        Text { text: "Spaces"; color: MonolithColors.text-primary; font-size: 22px; font-weight: 700; vertical-alignment: center; }
+        HorizontalLayout {
+            spacing: 10px;
+            LineEdit { width: 260px; text <=> root.invite-code; placeholder-text: "bram://invite/..."; }
+            MonolithPrimaryBtn { label: "Присоединиться"; clicked => { root.join-space(); } }
+        }
+    }
+
+    // Arc-style Multi-Column Vertical Space Cards (Reference 3)
+    ScrollView {
+        vertical-stretch: 1;
+        HorizontalLayout {
+            spacing: 14px;
+            alignment: start;
+
+            for s in root.spaces : MonolithIsland {
+                width: 248px;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+                    alignment: start;
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+                        Rectangle {
+                            width: 32px; height: 32px; border-radius: 10px;
+                            background: MonolithColors.violet;
+                            Text { text: s.initials; color: #ffffff; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                        Text { text: s.name; color: MonolithColors.text-primary; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+                    }
+
+                    Rectangle { height: 1px; background: MonolithColors.border-subtle; }
+
+                    Rectangle {
+                        height: 36px; border-radius: 8px;
+                        background: ch-ta.has-hover ? MonolithColors.elevated-hover : MonolithColors.elevated;
+                        ch-ta := TouchArea { clicked => { root.select-space(s.id); } }
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            Text { text: "# общий"; color: MonolithColors.text-primary; font-size: 13px; vertical-alignment: center; }
+                        }
+                    }
+                }
+            }
+
+            if root.spaces.length == 0 : MonolithIsland {
+                width: 340px;
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 10px;
+                    alignment: start;
+                    Text { text: "Нет подключённых Spaces"; color: MonolithColors.text-primary; font-size: 15px; font-weight: 700; }
+                    Text { text: "Войдите в аккаунт Supabase или введите код приглашения сверху."; color: MonolithColors.text-secondary; font-size: 13px; wrap: word-wrap; }
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                MonolithIconBtn { glyph: "+"; size-px: 44px; active: true; clicked => { root.join-space(); } }
+            }
+        }
+    }
+}

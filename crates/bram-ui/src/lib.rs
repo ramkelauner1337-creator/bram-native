@@ -1,4 +1,3 @@
-use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use bram_media::{CaptureConfig, EncoderBackend};
@@ -21,14 +20,9 @@ pub fn run() -> Result<(), slint::PlatformError> {
 
     let ui = BramWindow::new()?;
 
-    // Initialize from env, DPAPI secure store, and Win32 NVENC probe
-    let env_cfg = SupabaseConfig::from_env().ok();
-    if let Some(cfg) = &env_cfg {
-        ui.set_supabase_url(cfg.url.clone().into());
-        ui.set_supabase_key(cfg.anon_key.clone().into());
-        ui.set_show_server_config(false);
-    } else {
-        ui.set_show_server_config(true);
+    if let Ok(cfg) = SupabaseConfig::from_env() {
+        ui.set_supabase_url(cfg.url.into());
+        ui.set_supabase_key(cfg.anon_key.into());
     }
 
     let store = SecureStore::default_native();
@@ -56,7 +50,6 @@ pub fn run() -> Result<(), slint::PlatformError> {
     };
     ui.set_media_backend(backend_label.into());
 
-    // Dismiss banner
     {
         let weak = ui.as_weak();
         ui.on_dismiss_banner(move || {
@@ -66,7 +59,6 @@ pub fn run() -> Result<(), slint::PlatformError> {
         });
     }
 
-    // Generate P2P Identity (Ed25519 + ML-DSA-65)
     {
         let weak = ui.as_weak();
         ui.on_generate_p2p_identity(move || {
@@ -75,17 +67,14 @@ pub fn run() -> Result<(), slint::PlatformError> {
                     Ok(id) => {
                         let fp = id.fingerprint();
                         w.set_p2p_fingerprint(fp.clone().into());
-                        w.set_status_banner(format!("Сгенерирована P2P Identity: {fp}").into());
+                        w.set_status_banner(format!("P2P Identity: {fp}").into());
                     }
-                    Err(e) => {
-                        w.set_status_banner(format!("Ошибка генерации P2P: {e}").into());
-                    }
+                    Err(e) => w.set_status_banner(format!("Ошибка P2P: {e}").into()),
                 }
             }
         });
     }
 
-    // Sign Out
     {
         let weak = ui.as_weak();
         let state = Arc::clone(&state);
@@ -97,15 +86,13 @@ pub fn run() -> Result<(), slint::PlatformError> {
             st.active_channel_id = None;
             if let Some(w) = weak.upgrade() {
                 w.set_is_authenticated(false);
-                w.set_servers(ModelRc::new(VecModel::default()));
+                w.set_spaces(ModelRc::new(VecModel::default()));
                 w.set_messages(ModelRc::new(VecModel::default()));
-                w.set_route(4);
                 w.set_status_banner("Сессия очищена из Windows DPAPI.".into());
             }
         });
     }
 
-    // Submit Auth (async GoTrue sign-in + DPAPI persistence + fetch servers)
     {
         let weak = ui.as_weak();
         let rt = Arc::clone(&rt);
@@ -154,15 +141,15 @@ pub fn run() -> Result<(), slint::PlatformError> {
                                     w.set_user_name(uid.clone().into());
                                 }
                                 state_cb.lock().unwrap().session = Some(session);
-                                let ui_servers: Vec<UiServer> = servers
+                                let ui_spaces: Vec<MonolithSpaceItem> = servers
                                     .into_iter()
-                                    .map(|s| UiServer {
+                                    .map(|s| MonolithSpaceItem {
                                         id: s.id.into(),
                                         name: s.name.into(),
                                         initials: s.initials.into(),
                                     })
                                     .collect();
-                                w.set_servers(ModelRc::new(VecModel::from(ui_servers)));
+                                w.set_spaces(ModelRc::new(VecModel::from(ui_spaces)));
                                 w.set_auth_password("".into());
                                 w.set_is_authenticated(true);
                                 w.set_route(0);
@@ -170,9 +157,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
                                     "Вход выполнен, сессия сохранена в DPAPI.".into(),
                                 );
                             }
-                            Err(e) => {
-                                w.set_status_banner(format!("Ошибка входа: {e}").into());
-                            }
+                            Err(e) => w.set_status_banner(format!("Ошибка входа: {e}").into()),
                         }
                     }
                 });
@@ -180,7 +165,6 @@ pub fn run() -> Result<(), slint::PlatformError> {
         });
     }
 
-    // Send Message (async PostgREST)
     {
         let weak = ui.as_weak();
         let rt = Arc::clone(&rt);
@@ -197,7 +181,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
             };
             let (Some(sess), Some(ch_id)) = (sess, ch_id) else {
                 w.set_status_banner(
-                    "Отправка невозможна: войдите в аккаунт и выберите сервер.".into(),
+                    "Отправка невозможна: войдите в аккаунт и выберите Space.".into(),
                 );
                 return;
             };
@@ -225,22 +209,21 @@ pub fn run() -> Result<(), slint::PlatformError> {
                             Ok(m) => {
                                 let initials: String =
                                     m.author.chars().take(2).collect::<String>().to_uppercase();
-                                let new_msg = UiMessage {
+                                let new_msg = MonolithMessage {
                                     author: m.author.into(),
                                     initials: initials.into(),
                                     timestamp: m.timestamp.into(),
                                     content: m.content.into(),
+                                    outgoing: true,
                                 };
                                 let existing = w.get_messages();
-                                let mut all: Vec<UiMessage> = (0..existing.row_count())
+                                let mut all: Vec<MonolithMessage> = (0..existing.row_count())
                                     .filter_map(|i| existing.row_data(i))
                                     .collect();
                                 all.push(new_msg);
                                 w.set_messages(ModelRc::new(VecModel::from(all)));
                             }
-                            Err(e) => {
-                                w.set_status_banner(format!("Ошибка отправки: {e}").into());
-                            }
+                            Err(e) => w.set_status_banner(format!("Ошибка отправки: {e}").into()),
                         }
                     }
                 });
@@ -248,12 +231,11 @@ pub fn run() -> Result<(), slint::PlatformError> {
         });
     }
 
-    // Select Server -> fetch channels & messages
     {
         let weak = ui.as_weak();
         let rt = Arc::clone(&rt);
         let state = Arc::clone(&state);
-        ui.on_select_server(move |srv_id| {
+        ui.on_select_space(move |srv_id| {
             let Some(w) = weak.upgrade() else { return };
             let Some(sess) = state.lock().unwrap().session.clone() else {
                 return;
@@ -273,38 +255,43 @@ pub fn run() -> Result<(), slint::PlatformError> {
                     let channels = rest.fetch_channels(&sess.access_token, &srv_id).await?;
                     if let Some(ch) = channels.first() {
                         let msgs = rest.fetch_messages(&sess.access_token, &ch.id, 50).await?;
-                        return Ok::<_, bram_core::CoreError>((Some(ch.id.clone()), msgs));
+                        return Ok::<_, bram_core::CoreError>((
+                            Some(ch.id.clone()),
+                            ch.name.clone(),
+                            msgs,
+                        ));
                     }
-                    Ok((None, Vec::new()))
+                    Ok((None, "общий".into(), Vec::new()))
                 }
                 .await;
 
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(w) = weak_cb.upgrade()
-                        && let Ok((ch_id, msgs)) = res
+                        && let Ok((ch_id, ch_name, msgs)) = res
                     {
                         state_cb.lock().unwrap().active_channel_id = ch_id;
-                        let ui_msgs: Vec<UiMessage> = msgs
+                        w.set_active_chat_title(ch_name.into());
+                        let ui_msgs: Vec<MonolithMessage> = msgs
                             .into_iter()
                             .map(|m| {
                                 let initials: String =
                                     m.author.chars().take(2).collect::<String>().to_uppercase();
-                                UiMessage {
+                                MonolithMessage {
                                     author: m.author.into(),
                                     initials: initials.into(),
                                     timestamp: m.timestamp.into(),
                                     content: m.content.into(),
+                                    outgoing: false,
                                 }
                             })
                             .collect();
                         w.set_messages(ModelRc::new(VecModel::from(ui_msgs)));
-                        w.set_route(2);
+                        w.set_route(0);
                     }
                 });
             });
         });
     }
 
-    let _ = Rc::new(());
     ui.run()
 }
