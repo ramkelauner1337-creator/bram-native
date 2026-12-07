@@ -9,7 +9,8 @@ use bram_supabase::{AuthSession, SupabaseAuthClient, SupabaseConfig, SupabaseRes
 use iced::gradient;
 use iced::widget::{Space, button, column, container, image, row, scrollable, stack, text};
 use iced::{
-    Alignment, Background, Border, Color, ContentFit, Element, Length, Radians, Task, Theme,
+    Alignment, Background, Border, Color, ContentFit, Element, Length, Radians, Shadow, Task,
+    Theme, Vector,
 };
 
 use crate::components::{
@@ -23,7 +24,7 @@ const LOGO_PNG: &[u8] = include_bytes!("../../../assets/logo.png");
 
 pub fn run() -> iced::Result {
     iced::application(BramApp::boot, BramApp::update, BramApp::view)
-        .title("Bram Native — Esports Edition")
+        .title("Bram")
         .theme(|_: &BramApp| Theme::Dark)
         .run()
 }
@@ -477,111 +478,83 @@ impl BramApp {
     }
 
     pub fn view(&self) -> Element<'_, Message> {
-        column![
-            self.view_top_command_bar(),
-            row![
-                self.view_server_rail(),
-                self.view_sidebar(),
-                self.view_main(),
-                self.view_member_list(),
-            ]
-            .width(Length::Fill)
-            .height(Length::Fill),
+        // Full-screen 2-column Settings just like original Bram & Discord
+        if let AppRoute::Settings(tab) = self.route {
+            return self.view_settings_fullscreen(tab);
+        }
+
+        let mut layout = row![
+            self.view_server_rail(),
+            self.view_sidebar(),
+            self.view_main(),
         ]
         .width(Length::Fill)
-        .height(Length::Fill)
-        .into()
-    }
+        .height(Length::Fill);
 
-    fn view_top_command_bar(&self) -> Element<'_, Message> {
-        let breadcrumb = match self.route {
-            AppRoute::Overview => "HUB // OVERVIEW",
-            AppRoute::Friends(_) => "HUB // FRIENDS",
-            AppRoute::Channel => "COMMS // TEXT CHANNEL",
-            AppRoute::Voice => "COMMS // VOICE & SCREEN LOBBY",
-            AppRoute::Auth => "AUTH // SUPABASE SIGN-IN",
-            AppRoute::Mfa => "AUTH // MFA TOTP",
-            AppRoute::Settings(tab) => match tab {
-                SettingsTab::Account => "SETTINGS // ACCOUNT",
-                SettingsTab::Appearance => "SETTINGS // APPEARANCE",
-                SettingsTab::VoiceAndVideo => "SETTINGS // VOICE & VIDEO",
-                SettingsTab::Network => "SETTINGS // NETWORK",
-                SettingsTab::Security => "SETTINGS // SECURITY & P2P",
-                SettingsTab::Updates => "SETTINGS // UPDATES",
-                SettingsTab::Admin => "SETTINGS // ADMIN",
-            },
-        };
+        // MemberList ONLY appears inside a Server Text Channel (never on Главная or Voice)
+        if self.route == AppRoute::Channel {
+            layout = layout.push(self.view_member_list());
+        }
 
-        let (conn_label, conn_color) = match self.connection {
-            ConnectionStatus::Connected => ("ONLINE", BramPalette::STATUS_ONLINE),
-            ConnectionStatus::Connecting => ("CONNECTING", BramPalette::STATUS_IDLE),
-            ConnectionStatus::Reconnecting => ("RECONNECTING", BramPalette::STATUS_IDLE),
-            ConnectionStatus::Disconnected => ("OFFLINE", BramPalette::TEXT_MUTED),
-        };
-
-        let brand = row![
-            image(image::Handle::from_bytes(LOGO_PNG))
-                .width(26)
-                .height(26)
-                .content_fit(ContentFit::Contain),
-            text("BRAM").size(15).font(FONT_BOLD).color(Color::WHITE),
-        ]
-        .spacing(8)
-        .align_y(Alignment::Center);
-
-        let auth_action: Element<'_, Message> = if self.session.is_some() {
-            status_pill(conn_label, conn_color)
-        } else {
-            primary_button("Войти", Message::Navigate(AppRoute::Auth))
-        };
-
-        container(
-            row![
-                brand,
-                text(breadcrumb)
-                    .size(11)
-                    .font(FONT_BOLD)
-                    .color(BramPalette::TEXT_MUTED),
-                Space::new().width(16),
-                container(styled_input(
-                    "Поиск серверов, каналов и друзей…",
-                    &self.search_query,
-                    Message::SearchChanged
-                ))
-                .width(280),
-                Space::new().width(Length::Fill),
-                auth_action,
-                icon_pill(
-                    "⚙",
-                    matches!(self.route, AppRoute::Settings(_)),
-                    false,
-                    Message::Navigate(AppRoute::Settings(SettingsTab::Security))
-                ),
-            ]
-            .spacing(12)
-            .align_y(Alignment::Center),
-        )
-        .width(Length::Fill)
-        .height(50)
-        .padding([0, 14])
-        .style(|_| container::Style {
-            background: Some(Background::Color(BramPalette::BG_VOID)),
-            border: Border {
-                width: 1.0,
-                color: BramPalette::BORDER_SUBTLE,
-                ..Default::default()
-            },
-            ..Default::default()
-        })
-        .into()
+        layout.into()
     }
 
     fn view_server_rail(&self) -> Element<'_, Message> {
         let home_active = matches!(self.route, AppRoute::Overview | AppRoute::Friends(_));
-        let mut col =
-            column![self.rail_item("BR", home_active, Message::Navigate(AppRoute::Overview))]
-                .spacing(10)
-                .padding([12, 0]);
+        let home_btn = button(
+            image(image::Handle::from_bytes(LOGO_PNG))
+                .width(26)
+                .height(26)
+                .content_fit(ContentFit::Contain),
+        )
+        .width(44)
+        .height(44)
+        .style(move |_, status| {
+            let bg = if home_active {
+                BramPalette::BG_ELEVATED
+            } else if matches!(status, button::Status::Hovered) {
+                BramPalette::BG_PANEL
+            } else {
+                BramPalette::BG_SIDEBAR
+            };
+            button::Style {
+                background: Some(Background::Color(bg)),
+                border: Border {
+                    radius: 14.0.into(),
+                    width: 1.0,
+                    color: if home_active {
+                        BramPalette::BORDER_ACCENT
+                    } else {
+                        BramPalette::BORDER_SUBTLE
+                    },
+                },
+                ..Default::default()
+            }
+        })
+        .on_press(Message::Navigate(AppRoute::Overview));
+
+        let mut col = column![
+            row![
+                container(
+                    Space::new()
+                        .width(3)
+                        .height(if home_active { 26 } else { 0 })
+                )
+                .style(move |_| container::Style {
+                    background: Some(Background::Color(BramPalette::ACCENT_PRIMARY)),
+                    border: Border {
+                        radius: 3.0.into(),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                }),
+                Space::new().width(9),
+                home_btn,
+            ]
+            .align_y(Alignment::Center)
+        ]
+        .spacing(10)
+        .padding([12, 0]);
 
         for srv in &self.servers {
             let active = self.active_server_id.as_deref() == Some(srv.id.as_str());
@@ -592,8 +565,10 @@ impl BramApp {
             ));
         }
 
+        col = col.push(self.rail_item("+", false, Message::Navigate(AppRoute::Auth)));
+
         container(col)
-            .width(72)
+            .width(68)
             .height(Length::Fill)
             .style(|_| container::Style {
                 background: Some(Background::Color(BramPalette::BG_VOID)),
@@ -609,24 +584,20 @@ impl BramApp {
 
     fn rail_item<'a>(&self, label: &str, active: bool, on_press: Message) -> Element<'a, Message> {
         let indicator =
-            container(Space::new().width(3).height(if active { 26 } else { 8 })).style(move |_| {
+            container(Space::new().width(3).height(if active { 26 } else { 0 })).style(move |_| {
                 container::Style {
-                    background: Some(Background::Color(if active {
-                        BramPalette::ACCENT_PRIMARY
-                    } else {
-                        Color::TRANSPARENT
-                    })),
+                    background: Some(Background::Color(BramPalette::ACCENT_PRIMARY)),
                     border: Border {
-                        radius: 4.0.into(),
+                        radius: 3.0.into(),
                         ..Default::default()
                     },
                     ..Default::default()
                 }
             });
 
-        let btn = button(text(label.to_string()).size(14))
-            .width(46)
-            .height(46)
+        let btn = button(text(label.to_string()).size(14).font(FONT_BOLD))
+            .width(44)
+            .height(44)
             .style(move |_, status| {
                 let bg = if active {
                     BramPalette::ACCENT_PRIMARY
@@ -639,13 +610,9 @@ impl BramApp {
                     background: Some(Background::Color(bg)),
                     text_color: Color::WHITE,
                     border: Border {
-                        radius: if active { 12.0.into() } else { 15.0.into() },
+                        radius: if active { 12.0.into() } else { 22.0.into() },
                         width: 1.0,
-                        color: if active {
-                            BramPalette::ACCENT_HOVER
-                        } else {
-                            BramPalette::BORDER_SUBTLE
-                        },
+                        color: BramPalette::BORDER_SUBTLE,
                     },
                     ..Default::default()
                 }
@@ -666,59 +633,79 @@ impl BramApp {
                 .iter()
                 .find(|s| &s.id == srv_id)
                 .map(|s| s.name.as_str())
-                .unwrap_or("SERVER");
+                .unwrap_or("Сервер");
+            nav = nav.push(text(srv_name).size(15).font(FONT_BOLD).color(Color::WHITE));
+            nav = nav.push(Space::new().height(6));
             nav = nav.push(
-                text(srv_name.to_uppercase())
-                    .size(12)
-                    .color(BramPalette::CARD_INK),
+                text("ТЕКСТОВЫЕ КАНАЛЫ")
+                    .size(11)
+                    .font(FONT_MONO)
+                    .color(BramPalette::TEXT_DIM),
             );
-            for ch in self.channels.iter().filter(|c| &c.server_id == srv_id) {
-                let prefix = match ch.kind {
-                    ChannelKind::Text => "# ",
-                    ChannelKind::Voice => "🔊 ",
-                };
+            for ch in self
+                .channels
+                .iter()
+                .filter(|c| &c.server_id == srv_id && c.kind == ChannelKind::Text)
+            {
                 let active = self.active_channel_id.as_deref() == Some(ch.id.as_str());
                 nav = nav.push(ghost_button(
-                    format!("{prefix}{}", ch.name),
+                    format!("# {}", ch.name),
+                    active,
+                    Message::SelectChannel(ch.id.clone()),
+                ));
+            }
+            nav = nav.push(Space::new().height(8));
+            nav = nav.push(
+                text("ГОЛОСОВЫЕ КАНАЛЫ")
+                    .size(11)
+                    .font(FONT_MONO)
+                    .color(BramPalette::TEXT_DIM),
+            );
+            for ch in self
+                .channels
+                .iter()
+                .filter(|c| &c.server_id == srv_id && c.kind == ChannelKind::Voice)
+            {
+                let active = self.active_channel_id.as_deref() == Some(ch.id.as_str());
+                nav = nav.push(ghost_button(
+                    format!("🔊 {}", ch.name),
                     active,
                     Message::SelectChannel(ch.id.clone()),
                 ));
             }
         } else {
-            nav = nav.push(text("HUB").size(11).color(BramPalette::TEXT_MUTED));
+            nav = nav.push(styled_input(
+                "Найти пользователя",
+                &self.search_query,
+                Message::SearchChanged,
+            ));
+            nav = nav.push(Space::new().height(6));
             nav = nav.push(ghost_button(
-                "⚡ Обзор",
+                "Главная",
                 self.route == AppRoute::Overview,
                 Message::Navigate(AppRoute::Overview),
             ));
             nav = nav.push(ghost_button(
-                "👥 Друзья",
+                "Друзья",
                 matches!(self.route, AppRoute::Friends(_)),
                 Message::Navigate(AppRoute::Friends(FriendTab::Online)),
             ));
-            nav = nav.push(Space::new().height(8));
-            nav = nav.push(text("КОММУНИКАЦИЯ").size(11).color(BramPalette::TEXT_MUTED));
             nav = nav.push(ghost_button(
-                "# Чат канала",
-                self.route == AppRoute::Channel,
-                Message::Navigate(AppRoute::Channel),
-            ));
-            nav = nav.push(ghost_button(
-                "🎙 Голос и экран",
+                "Голосовое лобби",
                 self.route == AppRoute::Voice,
                 Message::Navigate(AppRoute::Voice),
             ));
-            nav = nav.push(Space::new().height(8));
-            nav = nav.push(text("СИСТЕМА").size(11).color(BramPalette::TEXT_MUTED));
+            nav = nav.push(Space::new().height(10));
+            nav = nav.push(
+                text("ПЕРЕПИСКИ")
+                    .size(11)
+                    .font(FONT_MONO)
+                    .color(BramPalette::TEXT_DIM),
+            );
             nav = nav.push(ghost_button(
-                "🔑 Вход / Supabase",
-                matches!(self.route, AppRoute::Auth | AppRoute::Mfa),
-                Message::Navigate(AppRoute::Auth),
-            ));
-            nav = nav.push(ghost_button(
-                "🛡 Безопасность и P2P",
-                matches!(self.route, AppRoute::Settings(SettingsTab::Security)),
-                Message::Navigate(AppRoute::Settings(SettingsTab::Security)),
+                "# общий",
+                self.route == AppRoute::Channel,
+                Message::Navigate(AppRoute::Channel),
             ));
         }
 
@@ -732,12 +719,14 @@ impl BramApp {
             row![
                 avatar_badge("BR", BramPalette::ACCENT_PRIMARY),
                 column![
-                    text(user_label).size(13).color(Color::WHITE),
-                    text(match self.connection {
-                        ConnectionStatus::Connected => "● В сети",
-                        ConnectionStatus::Connecting => "● Подключение…",
-                        ConnectionStatus::Reconnecting => "● Реконнект…",
-                        ConnectionStatus::Disconnected => "● Офлайн",
+                    text(user_label)
+                        .size(13)
+                        .font(FONT_BOLD)
+                        .color(Color::WHITE),
+                    text(if self.connection == ConnectionStatus::Connected {
+                        "● В сети"
+                    } else {
+                        "● Не в сети"
                     })
                     .size(11)
                     .color(
@@ -748,7 +737,7 @@ impl BramApp {
                         }
                     ),
                 ]
-                .spacing(2),
+                .spacing(1),
                 Space::new().width(Length::Fill),
                 icon_pill(
                     if self.muted { "🔇" } else { "🎙" },
@@ -762,8 +751,14 @@ impl BramApp {
                     self.deafened,
                     Message::ToggleDeafen
                 ),
+                icon_pill(
+                    "⚙",
+                    false,
+                    false,
+                    Message::Navigate(AppRoute::Settings(SettingsTab::Account))
+                ),
             ]
-            .spacing(6)
+            .spacing(4)
             .align_y(Alignment::Center),
         )
         .padding(10)
@@ -778,7 +773,7 @@ impl BramApp {
         });
 
         container(column![scrollable(nav).height(Length::Fill), user_panel].height(Length::Fill))
-            .width(252)
+            .width(244)
             .height(Length::Fill)
             .style(|_| container::Style {
                 background: Some(Background::Color(BramPalette::BG_SIDEBAR)),
@@ -793,18 +788,29 @@ impl BramApp {
     }
 
     fn view_main(&self) -> Element<'_, Message> {
-        let mut root = column![].spacing(14).padding(20).width(Length::Fill);
+        let mut root = column![].width(Length::Fill).height(Length::Fill);
 
         if let Some(banner) = &self.status_banner {
-            root = root.push(panel_card(
-                row![
-                    text(banner.as_str()).size(13).color(BramPalette::CARD_INK),
-                    Space::new().width(Length::Fill),
-                    ghost_button("Скрыть", false, Message::DismissBanner),
-                ]
-                .align_y(Alignment::Center)
-                .into(),
-            ));
+            root = root.push(
+                container(
+                    row![
+                        text(banner.as_str()).size(13).color(BramPalette::CARD_INK),
+                        Space::new().width(Length::Fill),
+                        secondary_button("Скрыть", Message::DismissBanner),
+                    ]
+                    .align_y(Alignment::Center),
+                )
+                .padding([8, 20])
+                .style(|_| container::Style {
+                    background: Some(Background::Color(BramPalette::BG_PANEL)),
+                    border: Border {
+                        width: 1.0,
+                        color: BramPalette::BORDER_ACCENT,
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                }),
+            );
         }
 
         let body: Element<'_, Message> = match self.route {
@@ -814,7 +820,7 @@ impl BramApp {
             AppRoute::Friends(tab) => self.view_friends(tab),
             AppRoute::Channel => self.view_chat(),
             AppRoute::Voice => self.view_voice(),
-            AppRoute::Settings(tab) => self.view_settings(tab),
+            AppRoute::Settings(tab) => self.view_settings_fullscreen(tab),
         };
 
         root = root.push(body);
@@ -830,41 +836,64 @@ impl BramApp {
     }
 
     fn view_overview(&self) -> Element<'_, Message> {
+        let header = container(
+            row![
+                text("Главная").size(15).font(FONT_BOLD).color(Color::WHITE),
+                Space::new().width(Length::Fill),
+                if self.session.is_some() {
+                    secondary_button(
+                        "Друзья",
+                        Message::Navigate(AppRoute::Friends(FriendTab::Online)),
+                    )
+                } else {
+                    primary_button("Войти", Message::Navigate(AppRoute::Auth))
+                },
+            ]
+            .align_y(Alignment::Center),
+        )
+        .height(48)
+        .padding([0, 24])
+        .width(Length::Fill)
+        .style(|_| container::Style {
+            border: Border {
+                width: 1.0,
+                color: BramPalette::BORDER_SUBTLE,
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+
         let hero_img = image(image::Handle::from_bytes(HERO_WEBP))
             .width(Length::Fill)
-            .height(230)
+            .height(224)
             .content_fit(ContentFit::Cover);
 
         let hero_overlay = container(
             column![
-                text("BRAM // COMPETITIVE VOICE & COMMS")
-                    .size(11)
-                    .font(FONT_MONO)
-                    .color(BramPalette::ACCENT_PRIMARY),
-                text("Твой командный центр для голоса и чатов")
-                    .size(28)
+                text("Твоя команда\nна связи")
+                    .size(30)
                     .font(FONT_BOLD)
                     .color(Color::WHITE),
-                text("Собирай состав в голосовых лобби, общайся на серверах и стримь экран 1080p60 без лишней нагрузки.")
-                    .size(14)
+                text("Создай сервер для друзей или присоединяйся по приглашению.")
+                    .size(13)
                     .color(BramPalette::TEXT_PRIMARY),
                 Space::new().height(8),
                 row![
-                    primary_button("Голосовое лобби", Message::Navigate(AppRoute::Voice)),
-                    secondary_button("Войти в аккаунт", Message::Navigate(AppRoute::Auth)),
+                    primary_button("+ Создать сервер", Message::Navigate(AppRoute::Auth)),
+                    secondary_button("Голосовое лобби", Message::Navigate(AppRoute::Voice)),
                 ]
                 .spacing(10),
             ]
-            .spacing(10),
+            .spacing(8),
         )
         .width(Length::Fill)
-        .height(230)
+        .height(224)
         .padding(28)
         .style(|_| {
             let grad = gradient::Linear::new(Radians(std::f32::consts::FRAC_PI_2))
-                .add_stop(0.0, Color::from_rgba(0.04, 0.05, 0.06, 0.94))
-                .add_stop(0.58, Color::from_rgba(0.04, 0.05, 0.06, 0.72))
-                .add_stop(1.0, Color::from_rgba(0.04, 0.05, 0.06, 0.18));
+                .add_stop(0.0, Color::from_rgba(0.05, 0.06, 0.07, 0.94))
+                .add_stop(0.55, Color::from_rgba(0.05, 0.06, 0.07, 0.65))
+                .add_stop(1.0, Color::from_rgba(0.05, 0.06, 0.07, 0.12));
             container::Style {
                 background: Some(Background::Gradient(grad.into())),
                 ..Default::default()
@@ -873,7 +902,7 @@ impl BramApp {
 
         let hero = container(stack![hero_img, hero_overlay])
             .width(Length::Fill)
-            .height(230)
+            .height(224)
             .style(|_| container::Style {
                 border: Border {
                     radius: 12.0.into(),
@@ -883,83 +912,130 @@ impl BramApp {
                 ..Default::default()
             });
 
-        let action_cards = row![
+        // Original Bram 3+1 layout: 3 action cards on left + 2 stacked widgets on right
+        let left_3_cards = row![
             action_card(
-                "VOICE // 1080p60",
-                "Голосовое лобби",
-                "Комнаты с низкой задержкой, управление микрофоном и стрим экрана.",
+                "СЕРВЕР",
+                "Создать сервер",
+                "Соберите свою команду",
                 BramPalette::ACCENT_PRIMARY,
-                Message::Navigate(AppRoute::Voice),
+                Message::Navigate(AppRoute::Auth),
             ),
             action_card(
-                "SOCIAL // SQUAD",
-                "Друзья и чаты",
-                "Личные переписки, статусы игроков и быстрый сбор команды.",
+                "ИНВАЙТ",
+                "Присоединиться",
+                "Войти по приглашению",
                 BramPalette::STATUS_ONLINE,
+                Message::Navigate(AppRoute::Auth),
+            ),
+            action_card(
+                "ДРУЗЬЯ",
+                "Найти друзей",
+                "Поиск по имени или нику",
+                BramPalette::CARD_INK,
                 Message::Navigate(AppRoute::Friends(FriendTab::Online)),
             ),
-            action_card(
-                "SECURITY // E2EE",
-                "Безопасность и P2P",
-                "Гибридные ключи Ed25519 + ML-DSA-65, TOFU и защищённое хранилище.",
-                BramPalette::CARD_INK,
-                Message::Navigate(AppRoute::Settings(SettingsTab::Security)),
-            ),
         ]
-        .spacing(14);
+        .spacing(12)
+        .width(Length::FillPortion(3));
 
-        let bottom_deck = row![
+        let right_2_widgets = column![
             panel_card(
                 column![
-                    text("СЕРВЕРЫ И КАНАЛЫ")
-                        .size(11)
-                        .font(FONT_MONO)
-                        .color(BramPalette::TEXT_MUTED),
-                    text(if self.servers.is_empty() {
-                        "Войдите в аккаунт, чтобы загрузить ваши серверы и каналы."
-                    } else {
-                        "Выберите сервер на левой панели для перехода к каналам."
-                    })
-                    .size(13)
-                    .color(BramPalette::TEXT_PRIMARY),
-                    secondary_button("Перейти ко входу", Message::Navigate(AppRoute::Auth)),
-                ]
-                .spacing(10)
-                .into(),
-            ),
-            panel_card(
-                column![
-                    text("АКТИВНОСТЬ СОСТАВА")
-                        .size(11)
-                        .font(FONT_MONO)
-                        .color(BramPalette::TEXT_MUTED),
-                    text("Здесь отображаются друзья в сети и текущие голосовые комнаты.")
+                    text("Голосовая связь")
                         .size(13)
-                        .color(BramPalette::TEXT_PRIMARY),
-                    secondary_button(
-                        "Открыть друзей",
-                        Message::Navigate(AppRoute::Friends(FriendTab::Online))
-                    ),
+                        .font(FONT_BOLD)
+                        .color(Color::WHITE),
+                    text("Выбери голосовой канал на сервере или позвони другу.")
+                        .size(12)
+                        .color(BramPalette::TEXT_MUTED),
                 ]
-                .spacing(10)
+                .spacing(4)
+                .into(),
+            ),
+            panel_card(
+                column![
+                    row![
+                        text("Друзья в сети")
+                            .size(13)
+                            .font(FONT_BOLD)
+                            .color(Color::WHITE),
+                        Space::new().width(Length::Fill),
+                        text("0")
+                            .size(12)
+                            .font(FONT_MONO)
+                            .color(BramPalette::TEXT_MUTED),
+                    ],
+                    text("Пока никого нет в сети.")
+                        .size(12)
+                        .color(BramPalette::TEXT_MUTED),
+                ]
+                .spacing(4)
                 .into(),
             ),
         ]
-        .spacing(14);
+        .spacing(12)
+        .width(Length::FillPortion(1));
 
-        scrollable(
-            column![hero, action_cards, bottom_deck]
-                .spacing(18)
-                .width(Length::Fill),
+        let mut servers_col = column![
+            row![
+                text("Мои серверы")
+                    .size(14)
+                    .font(FONT_BOLD)
+                    .color(Color::WHITE),
+                Space::new().width(Length::Fill),
+                text(format!("{}", self.servers.len()))
+                    .size(12)
+                    .font(FONT_MONO)
+                    .color(BramPalette::TEXT_MUTED),
+            ]
+            .align_y(Alignment::Center)
+        ]
+        .spacing(10);
+
+        if self.servers.is_empty() {
+            servers_col = servers_col.push(
+                row![
+                    text("Войдите в аккаунт, чтобы увидеть ваши серверы.")
+                        .size(13)
+                        .color(BramPalette::TEXT_MUTED),
+                    Space::new().width(Length::Fill),
+                    secondary_button("Войти", Message::Navigate(AppRoute::Auth)),
+                ]
+                .align_y(Alignment::Center),
+            );
+        } else {
+            for s in &self.servers {
+                servers_col = servers_col.push(ghost_button(
+                    s.name.clone(),
+                    false,
+                    Message::SelectServer(s.id.clone()),
+                ));
+            }
+        }
+
+        let center_content = container(
+            column![
+                hero,
+                row![left_3_cards, right_2_widgets].spacing(14),
+                panel_card(servers_col.into()),
+            ]
+            .spacing(16)
+            .max_width(1060),
         )
-        .height(Length::Fill)
-        .into()
+        .width(Length::Fill)
+        .padding(24)
+        .center_x(Length::Fill);
+
+        column![header, scrollable(center_content).height(Length::Fill)]
+            .height(Length::Fill)
+            .into()
     }
 
     fn view_auth(&self) -> Element<'_, Message> {
         let mut actions = row![
             primary_button("Войти", Message::SubmitAuth),
-            ghost_button("Ввести код MFA", false, Message::Navigate(AppRoute::Mfa)),
+            secondary_button("Код MFA", Message::Navigate(AppRoute::Mfa)),
         ]
         .spacing(10);
 
@@ -967,312 +1043,393 @@ impl BramApp {
             actions = actions.push(danger_button("Выйти", Message::SignOut));
         }
 
-        panel_card(
-            column![
-                text("АВТОРИЗАЦИЯ SUPABASE").size(18).color(Color::WHITE),
-                styled_input(
-                    "Supabase URL (https://...supabase.co)",
-                    &self.supabase_url,
-                    Message::SupabaseUrlChanged
-                ),
-                styled_input(
-                    "Supabase Anon Key",
-                    &self.supabase_anon_key,
-                    Message::SupabaseKeyChanged
-                ),
-                styled_input("Email", &self.auth_email, Message::AuthEmailChanged),
-                styled_input("Пароль", &self.auth_password, Message::AuthPasswordChanged),
-                actions,
-            ]
-            .spacing(12)
-            .into(),
+        container(
+            container(panel_card(
+                column![
+                    text("Вход в Bram")
+                        .size(20)
+                        .font(FONT_BOLD)
+                        .color(Color::WHITE),
+                    styled_input(
+                        "Supabase URL (https://...supabase.co)",
+                        &self.supabase_url,
+                        Message::SupabaseUrlChanged
+                    ),
+                    styled_input(
+                        "Supabase Anon Key",
+                        &self.supabase_anon_key,
+                        Message::SupabaseKeyChanged
+                    ),
+                    styled_input("Email", &self.auth_email, Message::AuthEmailChanged),
+                    styled_input("Пароль", &self.auth_password, Message::AuthPasswordChanged),
+                    actions,
+                ]
+                .spacing(12)
+                .into(),
+            ))
+            .max_width(480),
         )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .center_x(Length::Fill)
+        .center_y(Length::Fill)
+        .padding(24)
+        .into()
     }
 
     fn view_mfa(&self) -> Element<'_, Message> {
-        panel_card(
-            column![
-                text("ДВУХФАКТОРНАЯ АУТЕНТИФИКАЦИЯ (TOTP)")
-                    .size(18)
-                    .color(Color::WHITE),
-                styled_input("6-значный код", &self.mfa_code, Message::MfaCodeChanged),
-                row![
-                    primary_button("Подтвердить", Message::SubmitMfa),
-                    ghost_button("Назад", false, Message::Navigate(AppRoute::Auth)),
+        container(
+            container(panel_card(
+                column![
+                    text("Двухфакторная аутентификация (TOTP)")
+                        .size(18)
+                        .font(FONT_BOLD)
+                        .color(Color::WHITE),
+                    styled_input("6-значный код", &self.mfa_code, Message::MfaCodeChanged),
+                    row![
+                        primary_button("Подтвердить", Message::SubmitMfa),
+                        secondary_button("Назад", Message::Navigate(AppRoute::Auth)),
+                    ]
+                    .spacing(10),
                 ]
-                .spacing(10),
-            ]
-            .spacing(12)
-            .into(),
+                .spacing(12)
+                .into(),
+            ))
+            .max_width(440),
         )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .center_x(Length::Fill)
+        .center_y(Length::Fill)
+        .padding(24)
+        .into()
     }
 
     fn view_friends(&self, tab: FriendTab) -> Element<'_, Message> {
         let tabs = row![
-            ghost_button(
+            secondary_button(
                 "В сети",
-                tab == FriendTab::Online,
                 Message::Navigate(AppRoute::Friends(FriendTab::Online))
             ),
-            ghost_button(
-                "Все",
-                tab == FriendTab::All,
-                Message::Navigate(AppRoute::Friends(FriendTab::All))
-            ),
-            ghost_button(
+            secondary_button("Все", Message::Navigate(AppRoute::Friends(FriendTab::All))),
+            secondary_button(
                 "Ожидающие",
-                tab == FriendTab::Pending,
                 Message::Navigate(AppRoute::Friends(FriendTab::Pending))
             ),
-            ghost_button(
+            secondary_button(
                 "Заблокированные",
-                tab == FriendTab::Blocked,
                 Message::Navigate(AppRoute::Friends(FriendTab::Blocked))
             ),
         ]
-        .spacing(6);
+        .spacing(8);
 
         column![
-            text("ДРУЗЬЯ").size(20).color(Color::WHITE),
-            tabs,
-            panel_card(
-                text("Список друзей синхронизируется после входа в Supabase.")
-                    .size(13)
-                    .color(BramPalette::TEXT_MUTED)
-                    .into(),
-            ),
+            container(
+                row![
+                    text("Друзья").size(15).font(FONT_BOLD).color(Color::WHITE),
+                    Space::new().width(16),
+                    tabs,
+                ]
+                .align_y(Alignment::Center),
+            )
+            .height(52)
+            .padding([0, 20])
+            .width(Length::Fill)
+            .style(|_| container::Style {
+                border: Border {
+                    width: 1.0,
+                    color: BramPalette::BORDER_SUBTLE,
+                    ..Default::default()
+                },
+                ..Default::default()
+            }),
+            container(panel_card(
+                text(format!(
+                    "Вкладка: {tab:?}. Войдите в аккаунт для загрузки друзей."
+                ))
+                .size(13)
+                .color(BramPalette::TEXT_MUTED)
+                .into(),
+            ))
+            .padding(20),
         ]
-        .spacing(12)
+        .height(Length::Fill)
         .into()
     }
 
     fn view_chat(&self) -> Element<'_, Message> {
-        let mut msg_list = column![].spacing(12);
-        if self.messages.is_empty() {
-            msg_list = msg_list.push(panel_card(
-                text("Сообщений пока нет. Выберите сервер и канал после авторизации.")
-                    .size(13)
-                    .color(BramPalette::TEXT_MUTED)
-                    .into(),
-            ));
-        } else {
-            for m in &self.messages {
-                let initials: String = m.author.chars().take(2).collect::<String>().to_uppercase();
-                msg_list = msg_list.push(
-                    row![
-                        avatar_badge(initials, BramPalette::BG_ELEVATED),
-                        column![
-                            row![
-                                text(m.author.as_str())
-                                    .size(14)
-                                    .color(BramPalette::CARD_INK),
-                                text(m.timestamp.as_str())
-                                    .size(11)
-                                    .color(BramPalette::TEXT_MUTED),
-                            ]
-                            .spacing(8),
-                            text(m.content.as_str())
+        let header = container(
+            row![
+                text("# общий").size(15).font(FONT_BOLD).color(Color::WHITE),
+                Space::new().width(Length::Fill),
+                status_pill("E2EE READY", BramPalette::STATUS_ONLINE),
+            ]
+            .align_y(Alignment::Center),
+        )
+        .height(48)
+        .padding([0, 20])
+        .width(Length::Fill)
+        .style(|_| container::Style {
+            border: Border {
+                width: 1.0,
+                color: BramPalette::BORDER_SUBTLE,
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+
+        let mut msg_list = column![
+            Space::new().height(Length::Fill),
+            text("Добро пожаловать в #общий!")
+                .size(22)
+                .font(FONT_BOLD)
+                .color(Color::WHITE),
+            text("Это начало канала.")
+                .size(13)
+                .color(BramPalette::TEXT_MUTED),
+            Space::new().height(12),
+        ]
+        .spacing(10)
+        .padding(20);
+
+        for m in &self.messages {
+            let initials: String = m.author.chars().take(2).collect::<String>().to_uppercase();
+            msg_list = msg_list.push(
+                row![
+                    avatar_badge(initials, BramPalette::BG_ELEVATED),
+                    column![
+                        row![
+                            text(m.author.as_str())
                                 .size(14)
-                                .color(BramPalette::TEXT_PRIMARY),
+                                .font(FONT_BOLD)
+                                .color(Color::WHITE),
+                            text(m.timestamp.as_str())
+                                .size(11)
+                                .font(FONT_MONO)
+                                .color(BramPalette::TEXT_DIM),
                         ]
-                        .spacing(3),
+                        .spacing(8),
+                        text(m.content.as_str())
+                            .size(14)
+                            .color(BramPalette::TEXT_PRIMARY),
                     ]
-                    .spacing(10),
-                );
-            }
+                    .spacing(2),
+                ]
+                .spacing(10),
+            );
         }
 
-        let composer = panel_card(
+        let composer = container(
             row![
                 styled_input(
-                    "Написать сообщение в канал…",
+                    "Написать в #общий",
                     &self.composer_text,
                     Message::ComposerChanged
                 ),
                 primary_button("Отправить", Message::SendMessage),
             ]
             .spacing(8)
-            .align_y(Alignment::Center)
-            .into(),
-        );
-
-        column![
-            row![
-                text("# ЧАТ КАНАЛА").size(16).color(Color::WHITE),
-                Space::new().width(Length::Fill),
-                status_pill("E2EE READY", BramPalette::STATUS_ONLINE),
-            ]
             .align_y(Alignment::Center),
-            scrollable(msg_list).height(Length::Fill),
-            composer,
-        ]
-        .spacing(12)
-        .height(Length::Fill)
-        .into()
+        )
+        .padding([12, 20]);
+
+        column![header, scrollable(msg_list).height(Length::Fill), composer]
+            .height(Length::Fill)
+            .into()
     }
 
     fn view_voice(&self) -> Element<'_, Message> {
-        let stage = panel_card(
-            column![
-                row![
-                    text("VOICE & SCREEN LOBBY").size(16).color(Color::WHITE),
-                    Space::new().width(Length::Fill),
-                    status_pill(
-                        self.gpu_adapter_summary.clone(),
-                        BramPalette::ACCENT_PRIMARY
-                    ),
-                ]
-                .align_y(Alignment::Center),
-                Space::new().height(20),
-                row![
-                    panel_card(
-                        column![
-                            avatar_badge("YOU", BramPalette::ACCENT_PRIMARY),
-                            text("Вы").size(14).color(Color::WHITE),
-                            status_pill(
-                                if self.muted { "MUTED" } else { "MIC LIVE" },
-                                if self.muted {
-                                    BramPalette::STATUS_DANGER
-                                } else {
-                                    BramPalette::STATUS_ONLINE
-                                }
-                            ),
-                        ]
-                        .spacing(8)
-                        .align_x(Alignment::Center)
-                        .into(),
-                    ),
-                    panel_card(
-                        column![
-                            avatar_badge("SC", BramPalette::BG_ELEVATED),
-                            text("Screen Share").size(14).color(Color::WHITE),
-                            status_pill(
-                                if self.screen_sharing {
-                                    "1080p60 LIVE"
-                                } else {
-                                    "STANDBY"
-                                },
-                                if self.screen_sharing {
-                                    BramPalette::STATUS_ONLINE
-                                } else {
-                                    BramPalette::TEXT_MUTED
-                                }
-                            ),
-                        ]
-                        .spacing(8)
-                        .align_x(Alignment::Center)
-                        .into(),
-                    ),
-                ]
-                .spacing(12),
-            ]
-            .spacing(12)
-            .into(),
-        );
-
-        let dock = container(
+        let header = container(
             row![
-                ghost_button(
-                    if self.muted {
-                        "🔇 Вкл. мик"
-                    } else {
-                        "🎙 Выкл. мик"
-                    },
-                    self.muted,
-                    Message::ToggleMute
+                text("🔊 Общий")
+                    .size(15)
+                    .font(FONT_BOLD)
+                    .color(Color::WHITE),
+                Space::new().width(10),
+                status_pill("● Подключено", BramPalette::STATUS_ONLINE),
+                status_pill(
+                    self.gpu_adapter_summary.clone(),
+                    BramPalette::ACCENT_PRIMARY
                 ),
-                ghost_button(
-                    if self.deafened {
-                        "🔕 Вкл. звук"
-                    } else {
-                        "🎧 Выкл. звук"
-                    },
-                    self.deafened,
-                    Message::ToggleDeafen
-                ),
-                ghost_button(
-                    if self.camera_on {
-                        "📹 Камера: ВКЛ"
-                    } else {
-                        "📹 Камера"
-                    },
-                    self.camera_on,
-                    Message::ToggleCamera
-                ),
-                ghost_button(
-                    if self.screen_sharing {
-                        "🖥 Экран: ВКЛ"
-                    } else {
-                        "🖥 Экран 1080p60"
-                    },
-                    self.screen_sharing,
-                    Message::ToggleScreenShare
-                ),
-                danger_button("Выйти из лобби", Message::Navigate(AppRoute::Overview)),
             ]
             .spacing(8)
             .align_y(Alignment::Center),
         )
-        .padding(12)
+        .height(48)
+        .padding([0, 20])
+        .width(Length::Fill)
         .style(|_| container::Style {
-            background: Some(Background::Color(BramPalette::BG_GLASS_STRONG)),
             border: Border {
-                radius: 12.0.into(),
+                width: 1.0,
+                color: BramPalette::BORDER_SUBTLE,
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+
+        // Clean dark stage like original Bram VoiceView
+        let stage = container(
+            column![
+                Space::new().height(Length::Fill),
+                container(avatar_badge("BR", BramPalette::ACCENT_PRIMARY)).center_x(Length::Fill),
+                Space::new().height(Length::Fill),
+                row![status_pill(
+                    if self.muted {
+                        "🔇 Вы (мут)"
+                    } else {
+                        "🎙 Вы"
+                    },
+                    if self.muted {
+                        BramPalette::STATUS_DANGER
+                    } else {
+                        BramPalette::TEXT_PRIMARY
+                    }
+                ),],
+            ]
+            .padding(16),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(|_| container::Style {
+            background: Some(Background::Color(Color::from_rgb(0.03, 0.04, 0.05))),
+            border: Border {
+                radius: 14.0.into(),
                 width: 1.0,
                 color: BramPalette::BORDER_SUBTLE,
             },
             ..Default::default()
         });
 
-        column![stage, Space::new().height(Length::Fill), dock]
-            .spacing(14)
-            .height(Length::Fill)
-            .into()
+        // Centered floating pill dock with circular controls
+        let dock = container(
+            row![
+                icon_pill(
+                    if self.muted { "🔇" } else { "🎙" },
+                    false,
+                    self.muted,
+                    Message::ToggleMute
+                ),
+                icon_pill(
+                    if self.deafened { "🔕" } else { "🎧" },
+                    false,
+                    self.deafened,
+                    Message::ToggleDeafen
+                ),
+                icon_pill("📹", self.camera_on, false, Message::ToggleCamera),
+                icon_pill("🖥", self.screen_sharing, false, Message::ToggleScreenShare),
+                icon_pill(
+                    "⚙",
+                    false,
+                    false,
+                    Message::Navigate(AppRoute::Settings(SettingsTab::VoiceAndVideo))
+                ),
+                danger_button("Выйти", Message::Navigate(AppRoute::Overview)),
+            ]
+            .spacing(10)
+            .align_y(Alignment::Center),
+        )
+        .padding([10, 16])
+        .style(|_| container::Style {
+            background: Some(Background::Color(BramPalette::BG_PANEL)),
+            border: Border {
+                radius: 999.0.into(),
+                width: 1.0,
+                color: BramPalette::BORDER_SUBTLE,
+            },
+            shadow: Shadow {
+                color: Color::from_rgba(0.0, 0.0, 0.0, 0.45),
+                offset: Vector::new(0.0, 8.0),
+                blur_radius: 24.0,
+            },
+            snap: false,
+            text_color: None,
+        });
+
+        column![
+            header,
+            container(stage).padding(20).height(Length::Fill),
+            container(dock)
+                .width(Length::Fill)
+                .center_x(Length::Fill)
+                .padding([0, 0]),
+            Space::new().height(16),
+        ]
+        .height(Length::Fill)
+        .into()
     }
 
-    fn view_settings(&self, tab: SettingsTab) -> Element<'_, Message> {
-        let tabs = row![
-            ghost_button(
-                "Аккаунт",
-                tab == SettingsTab::Account,
-                Message::Navigate(AppRoute::Settings(SettingsTab::Account))
-            ),
-            ghost_button(
-                "Внешний вид",
-                tab == SettingsTab::Appearance,
-                Message::Navigate(AppRoute::Settings(SettingsTab::Appearance))
-            ),
-            ghost_button(
-                "Голос и видео",
-                tab == SettingsTab::VoiceAndVideo,
-                Message::Navigate(AppRoute::Settings(SettingsTab::VoiceAndVideo))
-            ),
-            ghost_button(
-                "Сеть",
-                tab == SettingsTab::Network,
-                Message::Navigate(AppRoute::Settings(SettingsTab::Network))
-            ),
-            ghost_button(
-                "Безопасность",
-                tab == SettingsTab::Security,
-                Message::Navigate(AppRoute::Settings(SettingsTab::Security))
-            ),
-            ghost_button(
-                "Обновления",
-                tab == SettingsTab::Updates,
-                Message::Navigate(AppRoute::Settings(SettingsTab::Updates))
-            ),
-            ghost_button(
-                "Админ",
-                tab == SettingsTab::Admin,
-                Message::Navigate(AppRoute::Settings(SettingsTab::Admin))
-            ),
-        ]
-        .spacing(6);
+    fn view_settings_fullscreen(&self, tab: SettingsTab) -> Element<'_, Message> {
+        let left_nav = container(
+            column![
+                text("НАСТРОЙКИ ПОЛЬЗОВАТЕЛЯ")
+                    .size(11)
+                    .font(FONT_MONO)
+                    .color(BramPalette::TEXT_DIM),
+                ghost_button(
+                    "Мой аккаунт",
+                    tab == SettingsTab::Account,
+                    Message::Navigate(AppRoute::Settings(SettingsTab::Account))
+                ),
+                ghost_button(
+                    "Безопасность и P2P",
+                    tab == SettingsTab::Security,
+                    Message::Navigate(AppRoute::Settings(SettingsTab::Security))
+                ),
+                Space::new().height(12),
+                text("НАСТРОЙКИ ПРИЛОЖЕНИЯ")
+                    .size(11)
+                    .font(FONT_MONO)
+                    .color(BramPalette::TEXT_DIM),
+                ghost_button(
+                    "Внешний вид",
+                    tab == SettingsTab::Appearance,
+                    Message::Navigate(AppRoute::Settings(SettingsTab::Appearance))
+                ),
+                ghost_button(
+                    "Голос и видео",
+                    tab == SettingsTab::VoiceAndVideo,
+                    Message::Navigate(AppRoute::Settings(SettingsTab::VoiceAndVideo))
+                ),
+                ghost_button(
+                    "Сеть",
+                    tab == SettingsTab::Network,
+                    Message::Navigate(AppRoute::Settings(SettingsTab::Network))
+                ),
+                ghost_button(
+                    "Обновления",
+                    tab == SettingsTab::Updates,
+                    Message::Navigate(AppRoute::Settings(SettingsTab::Updates))
+                ),
+                ghost_button(
+                    "Админ",
+                    tab == SettingsTab::Admin,
+                    Message::Navigate(AppRoute::Settings(SettingsTab::Admin))
+                ),
+                Space::new().height(Length::Fill),
+                danger_button("Выйти", Message::SignOut),
+            ]
+            .spacing(6)
+            .padding(20),
+        )
+        .width(248)
+        .height(Length::Fill)
+        .style(|_| container::Style {
+            background: Some(Background::Color(BramPalette::BG_SIDEBAR)),
+            border: Border {
+                width: 1.0,
+                color: BramPalette::BORDER_SUBTLE,
+                ..Default::default()
+            },
+            ..Default::default()
+        });
 
         let content: Element<'_, Message> = match tab {
             SettingsTab::Appearance => panel_card(
                 column![
+                    text("Внешний вид")
+                        .size(18)
+                        .font(FONT_BOLD)
+                        .color(Color::WHITE),
                     ghost_button(
                         if self.reduce_motion {
                             "Уменьшение анимаций: ВКЛ"
@@ -1292,11 +1449,15 @@ impl BramApp {
                         Message::ToggleGlass,
                     ),
                 ]
-                .spacing(8)
+                .spacing(10)
                 .into(),
             ),
             SettingsTab::VoiceAndVideo => panel_card(
                 column![
+                    text("Голос и видео")
+                        .size(18)
+                        .font(FONT_BOLD)
+                        .color(Color::WHITE),
                     ghost_button(
                         if self.ptt_enabled {
                             "Push-to-Talk: ВКЛ"
@@ -1306,59 +1467,91 @@ impl BramApp {
                         self.ptt_enabled,
                         Message::TogglePtt,
                     ),
-                    text(format!("GPU / Media: {}", self.gpu_adapter_summary))
+                    text(format!("Media Engine: {}", self.gpu_adapter_summary))
                         .size(13)
+                        .font(FONT_MONO)
                         .color(BramPalette::TEXT_MUTED),
                 ]
-                .spacing(8)
+                .spacing(10)
                 .into(),
             ),
             SettingsTab::Security => panel_card(
                 column![
-                    text("P2P IDENTITY (ED25519 + ML-DSA-65)")
-                        .size(15)
+                    text("Безопасность и P2P")
+                        .size(18)
+                        .font(FONT_BOLD)
                         .color(Color::WHITE),
                     text(format!(
                         "Fingerprint: {}",
                         self.p2p_fingerprint.as_deref().unwrap_or("не задан")
                     ))
-                    .size(13)
+                    .size(12)
+                    .font(FONT_MONO)
                     .color(BramPalette::CARD_INK),
                     text(format!("Migration Journal: {:?}", self.migration_state))
-                        .size(13)
-                        .color(BramPalette::TEXT_PRIMARY),
+                        .size(12)
+                        .font(FONT_MONO)
+                        .color(BramPalette::TEXT_MUTED),
                     text(format!("TOFU записей: {}", self.tofu_count))
-                        .size(13)
+                        .size(12)
+                        .font(FONT_MONO)
                         .color(BramPalette::TEXT_MUTED),
                     primary_button(
                         "Сгенерировать тестовую Identity",
                         Message::GenerateP2pIdentity
                     ),
                 ]
-                .spacing(8)
+                .spacing(10)
                 .into(),
             ),
             _ => panel_card(
-                text(format!("Раздел настроек: {tab:?}"))
-                    .size(14)
-                    .color(BramPalette::TEXT_PRIMARY)
-                    .into(),
+                column![
+                    text(format!("{tab:?}"))
+                        .size(18)
+                        .font(FONT_BOLD)
+                        .color(Color::WHITE),
+                    text("Настройки раздела синхронизируются с вашим профилем.")
+                        .size(13)
+                        .color(BramPalette::TEXT_MUTED),
+                ]
+                .spacing(8)
+                .into(),
             ),
         };
 
-        column![
-            text("НАСТРОЙКИ").size(20).color(Color::WHITE),
-            tabs,
-            content
-        ]
-        .spacing(14)
-        .into()
+        let right_area = container(
+            column![
+                row![
+                    Space::new().width(Length::Fill),
+                    secondary_button("✕ ESC", Message::Navigate(AppRoute::Overview)),
+                ],
+                container(content).max_width(720),
+            ]
+            .spacing(16)
+            .padding(28),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(|_| container::Style {
+            background: Some(Background::Color(BramPalette::BG_APP)),
+            ..Default::default()
+        });
+
+        row![left_nav, right_area]
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into()
     }
 
     fn view_member_list(&self) -> Element<'_, Message> {
-        let mut col = column![text("УЧАСТНИКИ").size(11).color(BramPalette::TEXT_MUTED)]
-            .spacing(8)
-            .padding(14);
+        let mut col = column![
+            text("УЧАСТНИКИ")
+                .size(11)
+                .font(FONT_MONO)
+                .color(BramPalette::TEXT_DIM)
+        ]
+        .spacing(8)
+        .padding(14);
 
         if self.members.is_empty() {
             col = col.push(
