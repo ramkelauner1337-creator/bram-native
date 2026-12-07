@@ -931,7 +931,7 @@ impl BramApp {
             ]
             .align_y(Alignment::Center),
         )
-        .height(48)
+        .height(54)
         .padding([0, 24])
         .width(Length::Fill)
         .style(|_| container::Style {
@@ -1035,20 +1035,26 @@ impl BramApp {
         let right_2_widgets = column![
             panel_card(
                 column![
-                    text("Голосовая связь")
-                        .size(13)
-                        .font(FONT_BOLD)
-                        .color(Color::WHITE),
+                    row![
+                        icons::headphones(14.0, BramPalette::ACCENT_PRIMARY),
+                        text("Голосовая связь")
+                            .size(13)
+                            .font(FONT_BOLD)
+                            .color(Color::WHITE),
+                    ]
+                    .spacing(7)
+                    .align_y(Alignment::Center),
                     text("Выбери голосовой канал на сервере или позвони другу.")
                         .size(12)
                         .color(BramPalette::TEXT_MUTED),
                 ]
-                .spacing(4)
+                .spacing(6)
                 .into(),
             ),
             panel_card(
                 column![
                     row![
+                        icons::users(14.0, BramPalette::STATUS_ONLINE),
                         text("Друзья в сети")
                             .size(13)
                             .font(FONT_BOLD)
@@ -1058,12 +1064,14 @@ impl BramApp {
                             .size(12)
                             .font(FONT_MONO)
                             .color(BramPalette::TEXT_MUTED),
-                    ],
+                    ]
+                    .spacing(7)
+                    .align_y(Alignment::Center),
                     text("Пока никого нет в сети.")
                         .size(12)
                         .color(BramPalette::TEXT_MUTED),
                 ]
-                .spacing(4)
+                .spacing(6)
                 .into(),
             ),
         ]
