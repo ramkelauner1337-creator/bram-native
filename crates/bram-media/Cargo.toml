@@ -4,8 +4,11 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 
+[features]
+livekit-sdk = ["dep:livekit"]
+
 [dependencies]
-livekit = "0.13.0"
+livekit = { version = "0.13.0", optional = true }
 serde.workspace = true
 tokio.workspace = true
 
