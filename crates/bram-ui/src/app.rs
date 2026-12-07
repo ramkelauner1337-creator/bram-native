@@ -2,6 +2,8 @@ use bram_core::models::{
     AppRoute, ChannelKind, ChannelSummary, ChatMessage, ConnectionStatus, FriendTab, MemberSummary,
     PresenceStatus, ServerSummary, SettingsTab,
 };
+use bram_media::{CaptureConfig, EncoderBackend};
+use bram_p2p::{HybridIdentity, MigrationJournal, MigrationState};
 use bram_storage::SecureStore;
 use bram_supabase::{AuthSession, SupabaseAuthClient, SupabaseConfig, SupabaseRestClient};
 use iced::widget::{Space, button, column, container, row, scrollable, text};
@@ -50,6 +52,7 @@ pub struct BramApp {
     // P2P & Storage diagnostics
     pub dpapi_ready: bool,
     pub p2p_fingerprint: Option<String>,
+    pub migration_state: MigrationState,
     pub tofu_count: usize,
     pub gpu_adapter_summary: String,
 }
@@ -63,6 +66,7 @@ pub enum Message {
     ToggleDeafen,
     ToggleCamera,
     ToggleScreenShare,
+    GenerateP2pIdentity,
     SupabaseUrlChanged(String),
     SupabaseKeyChanged(String),
     AuthEmailChanged(String),
@@ -95,6 +99,24 @@ impl BramApp {
         let env_cfg = SupabaseConfig::from_env().ok();
         let store = SecureStore::default_native();
         let saved_session = SupabaseAuthClient::load_session(&store).ok().flatten();
+        let migration_state = MigrationJournal::load(&store)
+            .map(|j| j.state)
+            .unwrap_or(MigrationState::Idle);
+        let capture_cfg = CaptureConfig::default_1080p60();
+        let gpu_adapter_summary = match capture_cfg.backend {
+            EncoderBackend::NvencHardware => {
+                format!(
+                    "NVENC Hardware ({}x{}@{}fps)",
+                    capture_cfg.width, capture_cfg.height, capture_cfg.target_fps
+                )
+            }
+            EncoderBackend::SoftwareFallback => {
+                format!(
+                    "Software Fallback ({}x{}@{}fps)",
+                    capture_cfg.width, capture_cfg.height, capture_cfg.target_fps
+                )
+            }
+        };
         let connection = if saved_session.is_some() && env_cfg.is_some() {
             ConnectionStatus::Connecting
         } else {
@@ -129,8 +151,9 @@ impl BramApp {
             ptt_enabled: false,
             dpapi_ready: true,
             p2p_fingerprint: None,
+            migration_state,
             tofu_count: 0,
-            gpu_adapter_summary: "Probed on startup".to_string(),
+            gpu_adapter_summary,
         }
     }
 
@@ -227,6 +250,20 @@ impl BramApp {
             }
             Message::ToggleScreenShare => {
                 self.screen_sharing = !self.screen_sharing;
+                Task::none()
+            }
+            Message::GenerateP2pIdentity => {
+                match HybridIdentity::generate() {
+                    Ok(id) => {
+                        let fp = id.fingerprint();
+                        self.p2p_fingerprint = Some(fp.clone());
+                        self.status_banner =
+                            Some(format!("Сгенерирована гибридная P2P Identity: {fp}"));
+                    }
+                    Err(e) => {
+                        self.status_banner = Some(format!("Ошибка генерации P2P Identity: {e}"));
+                    }
+                }
                 Task::none()
             }
             Message::SupabaseUrlChanged(v) => {
@@ -1029,11 +1066,18 @@ impl BramApp {
                     ))
                     .size(13)
                     .color(BramPalette::CARD_INK),
+                    text(format!("Migration Journal: {:?}", self.migration_state))
+                        .size(13)
+                        .color(BramPalette::TEXT_PRIMARY),
                     text(format!("TOFU записей: {}", self.tofu_count))
                         .size(13)
                         .color(BramPalette::TEXT_MUTED),
+                    primary_button(
+                        "Сгенерировать тестовую Identity",
+                        Message::GenerateP2pIdentity
+                    ),
                 ]
-                .spacing(6)
+                .spacing(8)
                 .into(),
             ),
             _ => panel_card(
