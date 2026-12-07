@@ -1,0 +1,14 @@
+[package]
+name = "bram-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "bram-native"
+path = "src/main.rs"
+
+[dependencies]
+bram-core = { path = "../bram-core" }
+bram-storage = { path = "../bram-storage" }
+bram-ui = { path = "../bram-ui" }

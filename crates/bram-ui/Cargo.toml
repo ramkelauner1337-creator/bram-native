@@ -1,0 +1,9 @@
+[package]
+name = "bram-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bram-core = { path = "../bram-core" }
+iced.workspace = true

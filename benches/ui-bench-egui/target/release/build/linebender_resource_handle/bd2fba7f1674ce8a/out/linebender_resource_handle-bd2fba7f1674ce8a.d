@@ -1,0 +1,9 @@
+E:\analogdiscord\bram-native\benches\ui-bench-egui\target\release\build\linebender_resource_handle/bd2fba7f1674ce8a\out\linebender_resource_handle-bd2fba7f1674ce8a.d: C:\Users\RAMKELAUNER\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\linebender_resource_handle-0.1.1\src\lib.rs C:\Users\RAMKELAUNER\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\linebender_resource_handle-0.1.1\src\blob.rs C:\Users\RAMKELAUNER\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\linebender_resource_handle-0.1.1\src\font.rs
+
+E:\analogdiscord\bram-native\benches\ui-bench-egui\target\release\build\linebender_resource_handle/bd2fba7f1674ce8a\out\liblinebender_resource_handle-bd2fba7f1674ce8a.rlib: C:\Users\RAMKELAUNER\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\linebender_resource_handle-0.1.1\src\lib.rs C:\Users\RAMKELAUNER\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\linebender_resource_handle-0.1.1\src\blob.rs C:\Users\RAMKELAUNER\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\linebender_resource_handle-0.1.1\src\font.rs
+
+E:\analogdiscord\bram-native\benches\ui-bench-egui\target\release\build\linebender_resource_handle/bd2fba7f1674ce8a\out\liblinebender_resource_handle-bd2fba7f1674ce8a.rmeta: C:\Users\RAMKELAUNER\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\linebender_resource_handle-0.1.1\src\lib.rs C:\Users\RAMKELAUNER\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\linebender_resource_handle-0.1.1\src\blob.rs C:\Users\RAMKELAUNER\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\linebender_resource_handle-0.1.1\src\font.rs
+
+C:\Users\RAMKELAUNER\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\linebender_resource_handle-0.1.1\src\lib.rs:
+C:\Users\RAMKELAUNER\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\linebender_resource_handle-0.1.1\src\blob.rs:
+C:\Users\RAMKELAUNER\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\linebender_resource_handle-0.1.1\src\font.rs:

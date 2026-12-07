@@ -1,0 +1,7 @@
+[package]
+name = "ui-bench-iced"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+iced = { version = "0.14.0", features = ["tokio"] }

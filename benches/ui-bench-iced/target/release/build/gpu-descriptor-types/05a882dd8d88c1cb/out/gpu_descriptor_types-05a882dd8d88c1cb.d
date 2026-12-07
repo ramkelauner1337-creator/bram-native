@@ -1,0 +1,9 @@
+E:\analogdiscord\bram-native\benches\ui-bench-iced\target\release\build\gpu-descriptor-types/05a882dd8d88c1cb\out\gpu_descriptor_types-05a882dd8d88c1cb.d: C:\Users\RAMKELAUNER\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gpu-descriptor-types-0.2.0\src\lib.rs C:\Users\RAMKELAUNER\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gpu-descriptor-types-0.2.0\src\device.rs C:\Users\RAMKELAUNER\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gpu-descriptor-types-0.2.0\src\types.rs
+
+E:\analogdiscord\bram-native\benches\ui-bench-iced\target\release\build\gpu-descriptor-types/05a882dd8d88c1cb\out\libgpu_descriptor_types-05a882dd8d88c1cb.rlib: C:\Users\RAMKELAUNER\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gpu-descriptor-types-0.2.0\src\lib.rs C:\Users\RAMKELAUNER\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gpu-descriptor-types-0.2.0\src\device.rs C:\Users\RAMKELAUNER\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gpu-descriptor-types-0.2.0\src\types.rs
+
+E:\analogdiscord\bram-native\benches\ui-bench-iced\target\release\build\gpu-descriptor-types/05a882dd8d88c1cb\out\libgpu_descriptor_types-05a882dd8d88c1cb.rmeta: C:\Users\RAMKELAUNER\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gpu-descriptor-types-0.2.0\src\lib.rs C:\Users\RAMKELAUNER\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gpu-descriptor-types-0.2.0\src\device.rs C:\Users\RAMKELAUNER\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gpu-descriptor-types-0.2.0\src\types.rs
+
+C:\Users\RAMKELAUNER\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gpu-descriptor-types-0.2.0\src\lib.rs:
+C:\Users\RAMKELAUNER\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gpu-descriptor-types-0.2.0\src\device.rs:
+C:\Users\RAMKELAUNER\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gpu-descriptor-types-0.2.0\src\types.rs:
