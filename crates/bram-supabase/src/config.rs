@@ -11,8 +11,11 @@ impl SupabaseConfig {
     /// Rejects non-HTTPS URLs (except localhost for tests) and refuses service-role keys.
     pub fn from_env() -> Result<Self, CoreError> {
         let url = std::env::var("BRAM_SUPABASE_URL")
+            .or_else(|_| std::env::var("VITE_SUPABASE_URL"))
             .map_err(|_| CoreError::InvalidInput("BRAM_SUPABASE_URL is not set"))?;
         let anon_key = std::env::var("BRAM_SUPABASE_ANON_KEY")
+            .or_else(|_| std::env::var("VITE_SUPABASE_ANON_KEY"))
+            .or_else(|_| std::env::var("VITE_SUPABASE_PUBLISHABLE_KEY"))
             .map_err(|_| CoreError::InvalidInput("BRAM_SUPABASE_ANON_KEY is not set"))?;
         Self::new(url, anon_key)
     }
