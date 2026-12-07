@@ -6,14 +6,17 @@ use bram_media::{CaptureConfig, EncoderBackend};
 use bram_p2p::{HybridIdentity, MigrationJournal, MigrationState};
 use bram_storage::SecureStore;
 use bram_supabase::{AuthSession, SupabaseAuthClient, SupabaseConfig, SupabaseRestClient};
-use iced::widget::{Space, button, column, container, row, scrollable, text};
-use iced::{Alignment, Background, Border, Color, Element, Length, Task, Theme};
+use iced::widget::{Space, button, column, container, image, row, scrollable, stack, text};
+use iced::{Alignment, Background, Border, Color, ContentFit, Element, Length, Task, Theme};
 
 use crate::components::{
-    avatar_badge, danger_button, ghost_button, icon_pill, lime_hero_button, panel_card,
-    primary_button, status_pill, styled_input,
+    FONT_BOLD, action_card, avatar_badge, danger_button, ghost_button, icon_pill, lime_hero_button,
+    panel_card, primary_button, status_pill, styled_input,
 };
 use crate::theme::BramPalette;
+
+const HERO_WEBP: &[u8] = include_bytes!("../../../assets/bram-hero.webp");
+const LOGO_PNG: &[u8] = include_bytes!("../../../assets/logo.png");
 
 pub fn run() -> iced::Result {
     iced::application(BramApp::boot, BramApp::update, BramApp::view)
@@ -513,31 +516,38 @@ impl BramApp {
             ConnectionStatus::Disconnected => ("OFFLINE", BramPalette::TEXT_MUTED),
         };
 
-        let brand = container(text("BRAM").size(13).color(Color::WHITE))
-            .padding([5, 10])
-            .style(|_| container::Style {
-                background: Some(Background::Color(BramPalette::ACCENT_PRIMARY)),
-                border: Border {
-                    radius: 6.0.into(),
-                    ..Default::default()
-                },
-                ..Default::default()
-            });
+        let brand = row![
+            image(image::Handle::from_bytes(LOGO_PNG))
+                .width(26)
+                .height(26)
+                .content_fit(ContentFit::Contain),
+            text("BRAM").size(15).font(FONT_BOLD).color(Color::WHITE),
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center);
+
+        let auth_action: Element<'_, Message> = if self.session.is_some() {
+            status_pill(conn_label, conn_color)
+        } else {
+            primary_button("Войти", Message::Navigate(AppRoute::Auth))
+        };
 
         container(
             row![
                 brand,
-                text(breadcrumb).size(12).color(BramPalette::TEXT_MUTED),
+                text(breadcrumb)
+                    .size(11)
+                    .font(FONT_BOLD)
+                    .color(BramPalette::TEXT_MUTED),
                 Space::new().width(16),
                 container(styled_input(
-                    "Поиск каналов, друзей, команд…",
+                    "Поиск серверов, каналов и друзей…",
                     &self.search_query,
                     Message::SearchChanged
                 ))
-                .width(260),
+                .width(280),
                 Space::new().width(Length::Fill),
-                status_pill(self.gpu_adapter_summary.clone(), BramPalette::CARD_INK),
-                status_pill(conn_label, conn_color),
+                auth_action,
                 icon_pill(
                     "⚙",
                     matches!(self.route, AppRoute::Settings(_)),
@@ -545,7 +555,7 @@ impl BramApp {
                     Message::Navigate(AppRoute::Settings(SettingsTab::Security))
                 ),
             ]
-            .spacing(10)
+            .spacing(12)
             .align_y(Alignment::Center),
         )
         .width(Length::Fill)
@@ -817,101 +827,134 @@ impl BramApp {
     }
 
     fn view_overview(&self) -> Element<'_, Message> {
-        let hero = container(
+        let hero_img = image(image::Handle::from_bytes(HERO_WEBP))
+            .width(Length::Fill)
+            .height(230)
+            .content_fit(ContentFit::Cover);
+
+        let hero_overlay = container(
             column![
-                row![
-                    status_pill("RUST NATIVE", BramPalette::ACCENT_PRIMARY),
-                    status_pill("0ms WEBVIEW", BramPalette::HERO_LIME),
-                    status_pill("PQ E2EE", BramPalette::CARD_INK),
-                    status_pill("DPAPI SHIELD", BramPalette::STATUS_ONLINE),
-                ]
-                .spacing(8),
-                text("BRAM NATIVE // ESPORTS HUB")
-                    .size(26)
+                text("BRAM DESKTOP")
+                    .size(11)
+                    .font(FONT_BOLD)
+                    .color(BramPalette::HERO_LIME),
+                text("Твой командный центр для голоса и чатов")
+                    .size(28)
+                    .font(FONT_BOLD)
                     .color(Color::WHITE),
-                text("Ультра-быстрый нативный клиент в стиле FACEIT + Discord на Rust (Iced 0.14 + wgpu). Без Electron и WebView2.")
+                text("Создавай серверы, собирай команду в голосовых комнатах и делись экраном без лишней нагрузки.")
                     .size(14)
-                    .color(BramPalette::TEXT_MUTED),
+                    .color(BramPalette::TEXT_PRIMARY),
+                Space::new().height(6),
                 row![
-                    primary_button("Войти в голосовой лобби", Message::Navigate(AppRoute::Voice)),
-                    lime_hero_button(
-                        "Безопасность и P2P",
-                        Message::Navigate(AppRoute::Settings(SettingsTab::Security))
-                    ),
-                    ghost_button("Вход Supabase", false, Message::Navigate(AppRoute::Auth)),
+                    lime_hero_button("Голосовой канал", Message::Navigate(AppRoute::Voice)),
+                    primary_button("Войти в аккаунт", Message::Navigate(AppRoute::Auth)),
                 ]
                 .spacing(10),
             ]
-            .spacing(14),
+            .spacing(10),
         )
-        .padding(24)
         .width(Length::Fill)
+        .height(230)
+        .padding(28)
         .style(|_| container::Style {
-            background: Some(Background::Color(BramPalette::BG_HERO)),
-            border: Border {
-                radius: 12.0.into(),
-                width: 1.0,
-                color: BramPalette::BORDER_ACCENT,
-            },
+            background: Some(Background::Color(Color::from_rgba(0.05, 0.06, 0.07, 0.72))),
             ..Default::default()
         });
 
-        let cards = row![
+        let hero = container(stack![hero_img, hero_overlay])
+            .width(Length::Fill)
+            .height(230)
+            .style(|_| container::Style {
+                border: Border {
+                    radius: 12.0.into(),
+                    width: 1.0,
+                    color: BramPalette::BORDER_SUBTLE,
+                },
+                ..Default::default()
+            });
+
+        let action_cards = row![
+            action_card(
+                "ГОЛОС И ЭКРАН",
+                "Голосовое лобби",
+                "Быстрое подключение к комнате, настройка микрофона и демонстрация экрана 1080p60.",
+                Color::from_rgb(
+                    0x3D as f32 / 255.0,
+                    0x1B as f32 / 255.0,
+                    0x10 as f32 / 255.0
+                ),
+                BramPalette::CARD_INK,
+                Message::Navigate(AppRoute::Voice),
+            ),
+            action_card(
+                "СООБЩЕСТВО",
+                "Друзья и чаты",
+                "Добавляй друзей, создавай личные переписки и следи, кто сейчас в сети.",
+                Color::from_rgb(
+                    0x23 as f32 / 255.0,
+                    0x2E as f32 / 255.0,
+                    0x14 as f32 / 255.0
+                ),
+                BramPalette::HERO_LIME,
+                Message::Navigate(AppRoute::Friends(FriendTab::Online)),
+            ),
+            action_card(
+                "ПРИВАТНОСТЬ",
+                "Безопасность и P2P",
+                "Управление ключами шифрования, проверка отпечатков и защита сессии.",
+                Color::from_rgb(
+                    0x2A as f32 / 255.0,
+                    0x19 as f32 / 255.0,
+                    0x15 as f32 / 255.0
+                ),
+                BramPalette::ACCENT_HOVER,
+                Message::Navigate(AppRoute::Settings(SettingsTab::Security)),
+            ),
+        ]
+        .spacing(14);
+
+        let bottom_deck = row![
             panel_card(
                 column![
-                    text("SECURE VAULT // DPAPI")
+                    text("НЕДАВНИЕ СЕРВЕРЫ И ЧАТЫ")
                         .size(11)
+                        .font(FONT_BOLD)
                         .color(BramPalette::TEXT_MUTED),
-                    text(if self.dpapi_ready {
-                        "АКТИВНО"
+                    text(if self.servers.is_empty() {
+                        "Войдите в аккаунт, чтобы загрузить ваши серверы и каналы."
                     } else {
-                        "ОШИБКА"
+                        "Выберите сервер на левой панели для перехода к каналам."
                     })
-                    .size(18)
-                    .color(BramPalette::STATUS_ONLINE),
-                    text("Изолированный профиль BramNative")
-                        .size(12)
-                        .color(BramPalette::TEXT_MUTED),
+                    .size(13)
+                    .color(BramPalette::TEXT_PRIMARY),
                 ]
-                .spacing(6)
+                .spacing(10)
                 .into(),
             ),
             panel_card(
                 column![
-                    text("POST-QUANTUM P2P")
+                    text("ДРУЗЬЯ В СЕТИ")
                         .size(11)
+                        .font(FONT_BOLD)
                         .color(BramPalette::TEXT_MUTED),
-                    text(if self.p2p_fingerprint.is_some() {
-                        "IDENTITY READY"
-                    } else {
-                        "НЕ СОЗДАНА"
-                    })
-                    .size(18)
-                    .color(BramPalette::CARD_INK),
-                    text("Ed25519 + ML-DSA-65 • AES-256-GCM")
-                        .size(12)
-                        .color(BramPalette::TEXT_MUTED),
+                    text("Здесь появятся друзья онлайн и активные игровые сессии.")
+                        .size(13)
+                        .color(BramPalette::TEXT_PRIMARY),
                 ]
-                .spacing(6)
-                .into(),
-            ),
-            panel_card(
-                column![
-                    text("MEDIA ENGINE").size(11).color(BramPalette::TEXT_MUTED),
-                    text(self.gpu_adapter_summary.as_str())
-                        .size(16)
-                        .color(BramPalette::HERO_LIME),
-                    text(format!("Серверов: {}", self.servers.len()))
-                        .size(12)
-                        .color(BramPalette::TEXT_MUTED),
-                ]
-                .spacing(6)
+                .spacing(10)
                 .into(),
             ),
         ]
-        .spacing(12);
+        .spacing(14);
 
-        column![hero, cards].spacing(16).into()
+        scrollable(
+            column![hero, action_cards, bottom_deck]
+                .spacing(18)
+                .width(Length::Fill),
+        )
+        .height(Length::Fill)
+        .into()
     }
 
     fn view_auth(&self) -> Element<'_, Message> {
