@@ -7,16 +7,17 @@ use bram_p2p::{HybridIdentity, MigrationJournal, MigrationState};
 use bram_storage::SecureStore;
 use bram_supabase::{AuthSession, SupabaseAuthClient, SupabaseConfig, SupabaseRestClient};
 use iced::widget::{Space, button, column, container, row, scrollable, text};
-use iced::{Background, Border, Color, Element, Length, Task, Theme};
+use iced::{Alignment, Background, Border, Color, Element, Length, Task, Theme};
 
 use crate::components::{
-    danger_button, ghost_button, lime_hero_button, panel_card, primary_button, styled_input,
+    avatar_badge, danger_button, ghost_button, icon_pill, lime_hero_button, panel_card,
+    primary_button, status_pill, styled_input,
 };
 use crate::theme::BramPalette;
 
 pub fn run() -> iced::Result {
     iced::application(BramApp::boot, BramApp::update, BramApp::view)
-        .title("Bram Native")
+        .title("Bram Native — Esports Edition")
         .theme(|_: &BramApp| Theme::Dark)
         .run()
 }
@@ -33,6 +34,7 @@ pub struct BramApp {
     pub members: Vec<MemberSummary>,
     pub active_server_id: Option<String>,
     pub active_channel_id: Option<String>,
+    pub search_query: String,
     // Voice & Media local state
     pub muted: bool,
     pub deafened: bool,
@@ -62,6 +64,7 @@ pub enum Message {
     Navigate(AppRoute),
     SelectServer(String),
     SelectChannel(String),
+    SearchChanged(String),
     ToggleMute,
     ToggleDeafen,
     ToggleCamera,
@@ -104,18 +107,14 @@ impl BramApp {
             .unwrap_or(MigrationState::Idle);
         let capture_cfg = CaptureConfig::default_1080p60();
         let gpu_adapter_summary = match capture_cfg.backend {
-            EncoderBackend::NvencHardware => {
-                format!(
-                    "NVENC Hardware ({}x{}@{}fps)",
-                    capture_cfg.width, capture_cfg.height, capture_cfg.target_fps
-                )
-            }
-            EncoderBackend::SoftwareFallback => {
-                format!(
-                    "Software Fallback ({}x{}@{}fps)",
-                    capture_cfg.width, capture_cfg.height, capture_cfg.target_fps
-                )
-            }
+            EncoderBackend::NvencHardware => format!(
+                "NVENC {}x{}@{}fps",
+                capture_cfg.width, capture_cfg.height, capture_cfg.target_fps
+            ),
+            EncoderBackend::SoftwareFallback => format!(
+                "SW {}x{}@{}fps",
+                capture_cfg.width, capture_cfg.height, capture_cfg.target_fps
+            ),
         };
         let connection = if saved_session.is_some() && env_cfg.is_some() {
             ConnectionStatus::Connecting
@@ -137,6 +136,7 @@ impl BramApp {
             members: Vec::new(),
             active_server_id: None,
             active_channel_id: None,
+            search_query: String::new(),
             muted: false,
             deafened: false,
             camera_on: false,
@@ -159,7 +159,7 @@ impl BramApp {
 
     pub fn boot() -> (Self, Task<Message>) {
         let app = Self::new();
-        if let (Some(cfg), Some(sess)) = (app.current_config().ok(), app.session.clone()) {
+        if let (Ok(cfg), Some(sess)) = (app.current_config(), app.session.clone()) {
             let task = Task::perform(
                 async move {
                     let rest = SupabaseRestClient::new(cfg).map_err(|e| e.to_string())?;
@@ -186,6 +186,10 @@ impl BramApp {
                 if matches!(route, AppRoute::Overview | AppRoute::Friends(_)) {
                     self.active_server_id = None;
                 }
+                Task::none()
+            }
+            Message::SearchChanged(q) => {
+                self.search_query = q;
                 Task::none()
             }
             Message::SelectServer(id) => {
@@ -467,71 +471,119 @@ impl BramApp {
     }
 
     pub fn view(&self) -> Element<'_, Message> {
-        row![
-            self.view_server_rail(),
-            self.view_sidebar(),
-            self.view_main(),
-            self.view_member_list(),
+        column![
+            self.view_top_command_bar(),
+            row![
+                self.view_server_rail(),
+                self.view_sidebar(),
+                self.view_main(),
+                self.view_member_list(),
+            ]
+            .width(Length::Fill)
+            .height(Length::Fill),
         ]
         .width(Length::Fill)
         .height(Length::Fill)
         .into()
     }
 
+    fn view_top_command_bar(&self) -> Element<'_, Message> {
+        let breadcrumb = match self.route {
+            AppRoute::Overview => "HUB // OVERVIEW",
+            AppRoute::Friends(_) => "HUB // FRIENDS",
+            AppRoute::Channel => "COMMS // TEXT CHANNEL",
+            AppRoute::Voice => "COMMS // VOICE & SCREEN LOBBY",
+            AppRoute::Auth => "AUTH // SUPABASE SIGN-IN",
+            AppRoute::Mfa => "AUTH // MFA TOTP",
+            AppRoute::Settings(tab) => match tab {
+                SettingsTab::Account => "SETTINGS // ACCOUNT",
+                SettingsTab::Appearance => "SETTINGS // APPEARANCE",
+                SettingsTab::VoiceAndVideo => "SETTINGS // VOICE & VIDEO",
+                SettingsTab::Network => "SETTINGS // NETWORK",
+                SettingsTab::Security => "SETTINGS // SECURITY & P2P",
+                SettingsTab::Updates => "SETTINGS // UPDATES",
+                SettingsTab::Admin => "SETTINGS // ADMIN",
+            },
+        };
+
+        let (conn_label, conn_color) = match self.connection {
+            ConnectionStatus::Connected => ("ONLINE", BramPalette::STATUS_ONLINE),
+            ConnectionStatus::Connecting => ("CONNECTING", BramPalette::STATUS_IDLE),
+            ConnectionStatus::Reconnecting => ("RECONNECTING", BramPalette::STATUS_IDLE),
+            ConnectionStatus::Disconnected => ("OFFLINE", BramPalette::TEXT_MUTED),
+        };
+
+        let brand = container(text("BRAM").size(13).color(Color::WHITE))
+            .padding([5, 10])
+            .style(|_| container::Style {
+                background: Some(Background::Color(BramPalette::ACCENT_PRIMARY)),
+                border: Border {
+                    radius: 6.0.into(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            });
+
+        container(
+            row![
+                brand,
+                text(breadcrumb).size(12).color(BramPalette::TEXT_MUTED),
+                Space::new().width(16),
+                container(styled_input(
+                    "Поиск каналов, друзей, команд…",
+                    &self.search_query,
+                    Message::SearchChanged
+                ))
+                .width(260),
+                Space::new().width(Length::Fill),
+                status_pill(self.gpu_adapter_summary.clone(), BramPalette::CARD_INK),
+                status_pill(conn_label, conn_color),
+                icon_pill(
+                    "⚙",
+                    matches!(self.route, AppRoute::Settings(_)),
+                    false,
+                    Message::Navigate(AppRoute::Settings(SettingsTab::Security))
+                ),
+            ]
+            .spacing(10)
+            .align_y(Alignment::Center),
+        )
+        .width(Length::Fill)
+        .height(50)
+        .padding([0, 14])
+        .style(|_| container::Style {
+            background: Some(Background::Color(BramPalette::BG_VOID)),
+            border: Border {
+                width: 1.0,
+                color: BramPalette::BORDER_SUBTLE,
+                ..Default::default()
+            },
+            ..Default::default()
+        })
+        .into()
+    }
+
     fn view_server_rail(&self) -> Element<'_, Message> {
         let home_active = matches!(self.route, AppRoute::Overview | AppRoute::Friends(_));
-        let mut col = column![
-            button(text("BR").size(14))
-                .width(44)
-                .height(44)
-                .style(move |_, _| button::Style {
-                    background: Some(Background::Color(if home_active {
-                        BramPalette::ACCENT_SECONDARY
-                    } else {
-                        BramPalette::BG_PANEL
-                    })),
-                    text_color: Color::WHITE,
-                    border: Border {
-                        radius: 12.0.into(),
-                        width: 1.0,
-                        color: BramPalette::BORDER_SUBTLE,
-                    },
-                    ..Default::default()
-                })
-                .on_press(Message::Navigate(AppRoute::Overview))
-        ]
-        .spacing(8)
-        .padding(12);
+        let mut col =
+            column![self.rail_item("BR", home_active, Message::Navigate(AppRoute::Overview))]
+                .spacing(10)
+                .padding([12, 0]);
 
         for srv in &self.servers {
             let active = self.active_server_id.as_deref() == Some(srv.id.as_str());
-            col = col.push(
-                button(text(srv.initials.clone()).size(14))
-                    .width(44)
-                    .height(44)
-                    .style(move |_, _| button::Style {
-                        background: Some(Background::Color(if active {
-                            BramPalette::ACCENT_PRIMARY
-                        } else {
-                            BramPalette::BG_PANEL
-                        })),
-                        text_color: Color::WHITE,
-                        border: Border {
-                            radius: 12.0.into(),
-                            width: 1.0,
-                            color: BramPalette::BORDER_SUBTLE,
-                        },
-                        ..Default::default()
-                    })
-                    .on_press(Message::SelectServer(srv.id.clone())),
-            );
+            col = col.push(self.rail_item(
+                &srv.initials,
+                active,
+                Message::SelectServer(srv.id.clone()),
+            ));
         }
 
         container(col)
-            .width(68)
+            .width(72)
             .height(Length::Fill)
             .style(|_| container::Style {
-                background: Some(Background::Color(BramPalette::BG_APP)),
+                background: Some(Background::Color(BramPalette::BG_VOID)),
                 border: Border {
                     width: 1.0,
                     color: BramPalette::BORDER_SUBTLE,
@@ -539,6 +591,56 @@ impl BramApp {
                 },
                 ..Default::default()
             })
+            .into()
+    }
+
+    fn rail_item<'a>(&self, label: &str, active: bool, on_press: Message) -> Element<'a, Message> {
+        let indicator =
+            container(Space::new().width(3).height(if active { 26 } else { 8 })).style(move |_| {
+                container::Style {
+                    background: Some(Background::Color(if active {
+                        BramPalette::ACCENT_PRIMARY
+                    } else {
+                        Color::TRANSPARENT
+                    })),
+                    border: Border {
+                        radius: 4.0.into(),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                }
+            });
+
+        let btn = button(text(label.to_string()).size(14))
+            .width(46)
+            .height(46)
+            .style(move |_, status| {
+                let bg = if active {
+                    BramPalette::ACCENT_PRIMARY
+                } else if matches!(status, button::Status::Hovered) {
+                    BramPalette::BG_ELEVATED
+                } else {
+                    BramPalette::BG_PANEL
+                };
+                button::Style {
+                    background: Some(Background::Color(bg)),
+                    text_color: Color::WHITE,
+                    border: Border {
+                        radius: if active { 12.0.into() } else { 15.0.into() },
+                        width: 1.0,
+                        color: if active {
+                            BramPalette::ACCENT_HOVER
+                        } else {
+                            BramPalette::BORDER_SUBTLE
+                        },
+                    },
+                    ..Default::default()
+                }
+            })
+            .on_press(on_press);
+
+        row![indicator, Space::new().width(9), btn]
+            .align_y(Alignment::Center)
             .into()
     }
 
@@ -551,8 +653,12 @@ impl BramApp {
                 .iter()
                 .find(|s| &s.id == srv_id)
                 .map(|s| s.name.as_str())
-                .unwrap_or("Server");
-            nav = nav.push(text(srv_name).size(15).color(Color::WHITE));
+                .unwrap_or("SERVER");
+            nav = nav.push(
+                text(srv_name.to_uppercase())
+                    .size(12)
+                    .color(BramPalette::CARD_INK),
+            );
             for ch in self.channels.iter().filter(|c| &c.server_id == srv_id) {
                 let prefix = match ch.kind {
                     ChannelKind::Text => "# ",
@@ -566,36 +672,40 @@ impl BramApp {
                 ));
             }
         } else {
-            nav = nav.push(text("BRAM NATIVE").size(12).color(BramPalette::TEXT_MUTED));
+            nav = nav.push(text("HUB").size(11).color(BramPalette::TEXT_MUTED));
             nav = nav.push(ghost_button(
-                "Обзор",
+                "⚡ Обзор",
                 self.route == AppRoute::Overview,
                 Message::Navigate(AppRoute::Overview),
             ));
             nav = nav.push(ghost_button(
-                "Друзья",
+                "👥 Друзья",
                 matches!(self.route, AppRoute::Friends(_)),
                 Message::Navigate(AppRoute::Friends(FriendTab::Online)),
             ));
+            nav = nav.push(Space::new().height(8));
+            nav = nav.push(text("КОММУНИКАЦИЯ").size(11).color(BramPalette::TEXT_MUTED));
             nav = nav.push(ghost_button(
-                "Чат",
+                "# Чат канала",
                 self.route == AppRoute::Channel,
                 Message::Navigate(AppRoute::Channel),
             ));
             nav = nav.push(ghost_button(
-                "Голос / Видео",
+                "🎙 Голос и экран",
                 self.route == AppRoute::Voice,
                 Message::Navigate(AppRoute::Voice),
             ));
+            nav = nav.push(Space::new().height(8));
+            nav = nav.push(text("СИСТЕМА").size(11).color(BramPalette::TEXT_MUTED));
             nav = nav.push(ghost_button(
-                "Вход / MFA",
+                "🔑 Вход / Supabase",
                 matches!(self.route, AppRoute::Auth | AppRoute::Mfa),
                 Message::Navigate(AppRoute::Auth),
             ));
             nav = nav.push(ghost_button(
-                "Настройки",
-                matches!(self.route, AppRoute::Settings(_)),
-                Message::Navigate(AppRoute::Settings(SettingsTab::Account)),
+                "🛡 Безопасность и P2P",
+                matches!(self.route, AppRoute::Settings(SettingsTab::Security)),
+                Message::Navigate(AppRoute::Settings(SettingsTab::Security)),
             ));
         }
 
@@ -603,31 +713,45 @@ impl BramApp {
             .session
             .as_ref()
             .and_then(|s| s.user_id.as_deref())
-            .unwrap_or("Не авторизован");
+            .unwrap_or("Гость");
 
         let user_panel = container(
             row![
+                avatar_badge("BR", BramPalette::ACCENT_PRIMARY),
                 column![
                     text(user_label).size(13).color(Color::WHITE),
                     text(match self.connection {
-                        ConnectionStatus::Disconnected => "Offline",
-                        ConnectionStatus::Connecting => "Connecting…",
-                        ConnectionStatus::Connected => "Online",
-                        ConnectionStatus::Reconnecting => "Reconnecting…",
+                        ConnectionStatus::Connected => "● В сети",
+                        ConnectionStatus::Connecting => "● Подключение…",
+                        ConnectionStatus::Reconnecting => "● Реконнект…",
+                        ConnectionStatus::Disconnected => "● Офлайн",
                     })
                     .size(11)
-                    .color(BramPalette::TEXT_MUTED),
+                    .color(
+                        if self.connection == ConnectionStatus::Connected {
+                            BramPalette::STATUS_ONLINE
+                        } else {
+                            BramPalette::TEXT_MUTED
+                        }
+                    ),
                 ]
                 .spacing(2),
                 Space::new().width(Length::Fill),
-                button(text(if self.muted { "🔇" } else { "🎙" }).size(13))
-                    .on_press(Message::ToggleMute),
-                button(text(if self.deafened { "🔕" } else { "🎧" }).size(13))
-                    .on_press(Message::ToggleDeafen),
-                button(text("⚙").size(13))
-                    .on_press(Message::Navigate(AppRoute::Settings(SettingsTab::Security))),
+                icon_pill(
+                    if self.muted { "🔇" } else { "🎙" },
+                    false,
+                    self.muted,
+                    Message::ToggleMute
+                ),
+                icon_pill(
+                    if self.deafened { "🔕" } else { "🎧" },
+                    false,
+                    self.deafened,
+                    Message::ToggleDeafen
+                ),
             ]
-            .spacing(4),
+            .spacing(6)
+            .align_y(Alignment::Center),
         )
         .padding(10)
         .style(|_| container::Style {
@@ -641,10 +765,10 @@ impl BramApp {
         });
 
         container(column![scrollable(nav).height(Length::Fill), user_panel].height(Length::Fill))
-            .width(240)
+            .width(252)
             .height(Length::Fill)
             .style(|_| container::Style {
-                background: Some(Background::Color(BramPalette::BG_PANEL)),
+                background: Some(Background::Color(BramPalette::BG_SIDEBAR)),
                 border: Border {
                     width: 1.0,
                     color: BramPalette::BORDER_SUBTLE,
@@ -656,7 +780,7 @@ impl BramApp {
     }
 
     fn view_main(&self) -> Element<'_, Message> {
-        let mut root = column![].spacing(12).padding(20).width(Length::Fill);
+        let mut root = column![].spacing(14).padding(20).width(Length::Fill);
 
         if let Some(banner) = &self.status_banner {
             root = root.push(panel_card(
@@ -665,6 +789,7 @@ impl BramApp {
                     Space::new().width(Length::Fill),
                     ghost_button("Скрыть", false, Message::DismissBanner),
                 ]
+                .align_y(Alignment::Center)
                 .into(),
             ));
         }
@@ -694,31 +819,39 @@ impl BramApp {
     fn view_overview(&self) -> Element<'_, Message> {
         let hero = container(
             column![
-                text("Bram Native").size(24).color(Color::WHITE),
-                text(
-                    "Полностью нативный Rust-клиент (Iced 0.14 + wgpu + Windows DPAPI + Supabase)."
-                )
-                .size(14)
-                .color(BramPalette::TEXT_PRIMARY),
                 row![
+                    status_pill("RUST NATIVE", BramPalette::ACCENT_PRIMARY),
+                    status_pill("0ms WEBVIEW", BramPalette::HERO_LIME),
+                    status_pill("PQ E2EE", BramPalette::CARD_INK),
+                    status_pill("DPAPI SHIELD", BramPalette::STATUS_ONLINE),
+                ]
+                .spacing(8),
+                text("BRAM NATIVE // ESPORTS HUB")
+                    .size(26)
+                    .color(Color::WHITE),
+                text("Ультра-быстрый нативный клиент в стиле FACEIT + Discord на Rust (Iced 0.14 + wgpu). Без Electron и WebView2.")
+                    .size(14)
+                    .color(BramPalette::TEXT_MUTED),
+                row![
+                    primary_button("Войти в голосовой лобби", Message::Navigate(AppRoute::Voice)),
                     lime_hero_button(
-                        "Открыть безопасность и P2P",
+                        "Безопасность и P2P",
                         Message::Navigate(AppRoute::Settings(SettingsTab::Security))
                     ),
-                    ghost_button("Вход в аккаунт", false, Message::Navigate(AppRoute::Auth)),
+                    ghost_button("Вход Supabase", false, Message::Navigate(AppRoute::Auth)),
                 ]
                 .spacing(10),
             ]
-            .spacing(12),
+            .spacing(14),
         )
         .padding(24)
         .width(Length::Fill)
         .style(|_| container::Style {
             background: Some(Background::Color(BramPalette::BG_HERO)),
             border: Border {
-                radius: 8.0.into(),
+                radius: 12.0.into(),
                 width: 1.0,
-                color: BramPalette::BORDER_SUBTLE,
+                color: BramPalette::BORDER_ACCENT,
             },
             ..Default::default()
         });
@@ -726,37 +859,50 @@ impl BramApp {
         let cards = row![
             panel_card(
                 column![
-                    text("DPAPI Storage").size(14).color(Color::WHITE),
+                    text("SECURE VAULT // DPAPI")
+                        .size(11)
+                        .color(BramPalette::TEXT_MUTED),
                     text(if self.dpapi_ready {
-                        "Готово (изолировано)"
+                        "АКТИВНО"
                     } else {
-                        "Ошибка"
+                        "ОШИБКА"
                     })
-                    .size(13)
+                    .size(18)
+                    .color(BramPalette::STATUS_ONLINE),
+                    text("Изолированный профиль BramNative")
+                        .size(12)
+                        .color(BramPalette::TEXT_MUTED),
+                ]
+                .spacing(6)
+                .into(),
+            ),
+            panel_card(
+                column![
+                    text("POST-QUANTUM P2P")
+                        .size(11)
+                        .color(BramPalette::TEXT_MUTED),
+                    text(if self.p2p_fingerprint.is_some() {
+                        "IDENTITY READY"
+                    } else {
+                        "НЕ СОЗДАНА"
+                    })
+                    .size(18)
                     .color(BramPalette::CARD_INK),
+                    text("Ed25519 + ML-DSA-65 • AES-256-GCM")
+                        .size(12)
+                        .color(BramPalette::TEXT_MUTED),
                 ]
                 .spacing(6)
                 .into(),
             ),
             panel_card(
                 column![
-                    text("P2P Identity").size(14).color(Color::WHITE),
-                    text(
-                        self.p2p_fingerprint
-                            .as_deref()
-                            .unwrap_or("Не импортирована")
-                    )
-                    .size(13)
-                    .color(BramPalette::TEXT_MUTED),
-                ]
-                .spacing(6)
-                .into(),
-            ),
-            panel_card(
-                column![
-                    text("Серверов загружено").size(14).color(Color::WHITE),
-                    text(self.servers.len().to_string())
-                        .size(13)
+                    text("MEDIA ENGINE").size(11).color(BramPalette::TEXT_MUTED),
+                    text(self.gpu_adapter_summary.as_str())
+                        .size(16)
+                        .color(BramPalette::HERO_LIME),
+                    text(format!("Серверов: {}", self.servers.len()))
+                        .size(12)
                         .color(BramPalette::TEXT_MUTED),
                 ]
                 .spacing(6)
@@ -781,7 +927,7 @@ impl BramApp {
 
         panel_card(
             column![
-                text("Вход в Bram (Supabase)").size(20).color(Color::WHITE),
+                text("АВТОРИЗАЦИЯ SUPABASE").size(18).color(Color::WHITE),
                 styled_input(
                     "Supabase URL (https://...supabase.co)",
                     &self.supabase_url,
@@ -804,8 +950,8 @@ impl BramApp {
     fn view_mfa(&self) -> Element<'_, Message> {
         panel_card(
             column![
-                text("Двухфакторная аутентификация (TOTP)")
-                    .size(20)
+                text("ДВУХФАКТОРНАЯ АУТЕНТИФИКАЦИЯ (TOTP)")
+                    .size(18)
                     .color(Color::WHITE),
                 styled_input("6-значный код", &self.mfa_code, Message::MfaCodeChanged),
                 row![
@@ -845,10 +991,10 @@ impl BramApp {
         .spacing(6);
 
         column![
-            text("Друзья").size(20).color(Color::WHITE),
+            text("ДРУЗЬЯ").size(20).color(Color::WHITE),
             tabs,
             panel_card(
-                text("Список друзей загружается после авторизации в Supabase.")
+                text("Список друзей синхронизируется после входа в Supabase.")
                     .size(13)
                     .color(BramPalette::TEXT_MUTED)
                     .into(),
@@ -859,47 +1005,62 @@ impl BramApp {
     }
 
     fn view_chat(&self) -> Element<'_, Message> {
-        let mut msg_list = column![].spacing(10);
+        let mut msg_list = column![].spacing(12);
         if self.messages.is_empty() {
-            msg_list = msg_list.push(
+            msg_list = msg_list.push(panel_card(
                 text("Сообщений пока нет. Выберите сервер и канал после авторизации.")
                     .size(13)
-                    .color(BramPalette::TEXT_MUTED),
-            );
+                    .color(BramPalette::TEXT_MUTED)
+                    .into(),
+            ));
         } else {
             for m in &self.messages {
+                let initials: String = m.author.chars().take(2).collect::<String>().to_uppercase();
                 msg_list = msg_list.push(
-                    column![
-                        row![
-                            text(m.author.as_str())
+                    row![
+                        avatar_badge(initials, BramPalette::BG_ELEVATED),
+                        column![
+                            row![
+                                text(m.author.as_str())
+                                    .size(14)
+                                    .color(BramPalette::CARD_INK),
+                                text(m.timestamp.as_str())
+                                    .size(11)
+                                    .color(BramPalette::TEXT_MUTED),
+                            ]
+                            .spacing(8),
+                            text(m.content.as_str())
                                 .size(14)
-                                .color(BramPalette::CARD_INK),
-                            text(m.timestamp.as_str())
-                                .size(11)
-                                .color(BramPalette::TEXT_MUTED),
+                                .color(BramPalette::TEXT_PRIMARY),
                         ]
-                        .spacing(8),
-                        text(m.content.as_str())
-                            .size(14)
-                            .color(BramPalette::TEXT_PRIMARY),
+                        .spacing(3),
                     ]
-                    .spacing(2),
+                    .spacing(10),
                 );
             }
         }
 
-        let composer = row![
-            styled_input(
-                "Написать сообщение…",
-                &self.composer_text,
-                Message::ComposerChanged
-            ),
-            primary_button("Отправить", Message::SendMessage),
-        ]
-        .spacing(8);
+        let composer = panel_card(
+            row![
+                styled_input(
+                    "Написать сообщение в канал…",
+                    &self.composer_text,
+                    Message::ComposerChanged
+                ),
+                primary_button("Отправить", Message::SendMessage),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center)
+            .into(),
+        );
 
         column![
-            text("Чат канала").size(18).color(Color::WHITE),
+            row![
+                text("# ЧАТ КАНАЛА").size(16).color(Color::WHITE),
+                Space::new().width(Length::Fill),
+                status_pill("E2EE READY", BramPalette::STATUS_ONLINE),
+            ]
+            .align_y(Alignment::Center),
             scrollable(msg_list).height(Length::Fill),
             composer,
         ]
@@ -909,67 +1070,119 @@ impl BramApp {
     }
 
     fn view_voice(&self) -> Element<'_, Message> {
-        let controls = row![
-            ghost_button(
-                if self.muted {
-                    "Включить микрофон"
-                } else {
-                    "Выкл. микрофон"
-                },
-                self.muted,
-                Message::ToggleMute
-            ),
-            ghost_button(
-                if self.deafened {
-                    "Включить звук"
-                } else {
-                    "Выкл. звук"
-                },
-                self.deafened,
-                Message::ToggleDeafen
-            ),
-            ghost_button(
-                if self.camera_on {
-                    "Камера: ВКЛ"
-                } else {
-                    "Камера: ВЫКЛ"
-                },
-                self.camera_on,
-                Message::ToggleCamera
-            ),
-            ghost_button(
-                if self.screen_sharing {
-                    "Экран: ВКЛ"
-                } else {
-                    "Демонстрация экрана"
-                },
-                self.screen_sharing,
-                Message::ToggleScreenShare
-            ),
-            danger_button("Отключиться", Message::Navigate(AppRoute::Overview)),
-        ]
-        .spacing(8);
-
-        column![
-            text("Голос, Видео и Демонстрация экрана")
-                .size(20)
-                .color(Color::WHITE),
-            panel_card(
-                column![
-                    text("Комната LiveKit: не подключена")
-                        .size(14)
-                        .color(BramPalette::TEXT_PRIMARY),
-                    text(format!("Адаптер DXGI: {}", self.gpu_adapter_summary))
-                        .size(13)
-                        .color(BramPalette::TEXT_MUTED),
+        let stage = panel_card(
+            column![
+                row![
+                    text("VOICE & SCREEN LOBBY").size(16).color(Color::WHITE),
+                    Space::new().width(Length::Fill),
+                    status_pill(self.gpu_adapter_summary.clone(), BramPalette::HERO_LIME),
                 ]
-                .spacing(6)
-                .into(),
-            ),
-            controls,
-        ]
-        .spacing(14)
-        .into()
+                .align_y(Alignment::Center),
+                Space::new().height(20),
+                row![
+                    panel_card(
+                        column![
+                            avatar_badge("YOU", BramPalette::ACCENT_PRIMARY),
+                            text("Вы").size(14).color(Color::WHITE),
+                            status_pill(
+                                if self.muted { "MUTED" } else { "MIC LIVE" },
+                                if self.muted {
+                                    BramPalette::STATUS_DANGER
+                                } else {
+                                    BramPalette::STATUS_ONLINE
+                                }
+                            ),
+                        ]
+                        .spacing(8)
+                        .align_x(Alignment::Center)
+                        .into(),
+                    ),
+                    panel_card(
+                        column![
+                            avatar_badge("SC", BramPalette::BG_ELEVATED),
+                            text("Screen Share").size(14).color(Color::WHITE),
+                            status_pill(
+                                if self.screen_sharing {
+                                    "1080p60 LIVE"
+                                } else {
+                                    "STANDBY"
+                                },
+                                if self.screen_sharing {
+                                    BramPalette::HERO_LIME
+                                } else {
+                                    BramPalette::TEXT_MUTED
+                                }
+                            ),
+                        ]
+                        .spacing(8)
+                        .align_x(Alignment::Center)
+                        .into(),
+                    ),
+                ]
+                .spacing(12),
+            ]
+            .spacing(12)
+            .into(),
+        );
+
+        let dock = container(
+            row![
+                ghost_button(
+                    if self.muted {
+                        "🔇 Вкл. мик"
+                    } else {
+                        "🎙 Выкл. мик"
+                    },
+                    self.muted,
+                    Message::ToggleMute
+                ),
+                ghost_button(
+                    if self.deafened {
+                        "🔕 Вкл. звук"
+                    } else {
+                        "🎧 Выкл. звук"
+                    },
+                    self.deafened,
+                    Message::ToggleDeafen
+                ),
+                ghost_button(
+                    if self.camera_on {
+                        "📹 Камера: ВКЛ"
+                    } else {
+                        "📹 Камера"
+                    },
+                    self.camera_on,
+                    Message::ToggleCamera
+                ),
+                ghost_button(
+                    if self.screen_sharing {
+                        "🖥 Экран: ВКЛ"
+                    } else {
+                        "🖥 Экран 1080p60"
+                    },
+                    self.screen_sharing,
+                    Message::ToggleScreenShare
+                ),
+                danger_button("Выйти из лобби", Message::Navigate(AppRoute::Overview)),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center),
+        )
+        .padding(12)
+        .style(|_| container::Style {
+            background: Some(Background::Color(BramPalette::BG_GLASS_STRONG)),
+            border: Border {
+                radius: 12.0.into(),
+                width: 1.0,
+                color: BramPalette::BORDER_SUBTLE,
+            },
+            ..Default::default()
+        });
+
+        column![stage, Space::new().height(Length::Fill), dock]
+            .spacing(14)
+            .height(Length::Fill)
+            .into()
     }
 
     fn view_settings(&self, tab: SettingsTab) -> Element<'_, Message> {
@@ -1048,7 +1261,7 @@ impl BramApp {
                         self.ptt_enabled,
                         Message::TogglePtt,
                     ),
-                    text(format!("GPU / DXGI: {}", self.gpu_adapter_summary))
+                    text(format!("GPU / Media: {}", self.gpu_adapter_summary))
                         .size(13)
                         .color(BramPalette::TEXT_MUTED),
                 ]
@@ -1057,7 +1270,7 @@ impl BramApp {
             ),
             SettingsTab::Security => panel_card(
                 column![
-                    text("P2P Identity (Ed25519 + ML-DSA-65)")
+                    text("P2P IDENTITY (ED25519 + ML-DSA-65)")
                         .size(15)
                         .color(Color::WHITE),
                     text(format!(
@@ -1089,7 +1302,7 @@ impl BramApp {
         };
 
         column![
-            text("Настройки").size(20).color(Color::WHITE),
+            text("НАСТРОЙКИ").size(20).color(Color::WHITE),
             tabs,
             content
         ]
@@ -1098,7 +1311,7 @@ impl BramApp {
     }
 
     fn view_member_list(&self) -> Element<'_, Message> {
-        let mut col = column![text("УЧАСТНИКИ").size(12).color(BramPalette::TEXT_MUTED)]
+        let mut col = column![text("УЧАСТНИКИ").size(11).color(BramPalette::TEXT_MUTED)]
             .spacing(8)
             .padding(14);
 
@@ -1112,7 +1325,7 @@ impl BramApp {
             for m in &self.members {
                 let dot_color = match m.status {
                     PresenceStatus::Online => BramPalette::STATUS_ONLINE,
-                    PresenceStatus::Idle => BramPalette::CARD_INK,
+                    PresenceStatus::Idle => BramPalette::STATUS_IDLE,
                     PresenceStatus::Dnd => BramPalette::STATUS_DANGER,
                     PresenceStatus::Offline => BramPalette::TEXT_MUTED,
                 };
@@ -1135,10 +1348,10 @@ impl BramApp {
         }
 
         container(scrollable(col).height(Length::Fill))
-            .width(220)
+            .width(232)
             .height(Length::Fill)
             .style(|_| container::Style {
-                background: Some(Background::Color(BramPalette::BG_PANEL)),
+                background: Some(Background::Color(BramPalette::BG_SIDEBAR)),
                 border: Border {
                     width: 1.0,
                     color: BramPalette::BORDER_SUBTLE,
