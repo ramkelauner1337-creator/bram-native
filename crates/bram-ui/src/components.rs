@@ -1,8 +1,9 @@
 use iced::font::{Font, Weight};
 use iced::gradient;
-use iced::widget::{button, column, container, row, text, text_input};
+use iced::widget::{Space, button, column, container, row, stack, text, text_input};
 use iced::{Alignment, Background, Border, Color, Element, Length, Radians, Shadow, Vector};
 
+use crate::icons;
 use crate::theme::BramPalette;
 
 pub const FONT_BOLD: Font = Font {
@@ -177,29 +178,43 @@ pub fn action_card<'a, M: Clone + 'a>(
     glow_color: Color,
     on_press: M,
 ) -> Element<'a, M> {
-    let art = container(icon)
+    let art = container(stack![
+        container(icon)
+            .width(Length::Fill)
+            .height(108)
+            .center_x(Length::Fill)
+            .center_y(108),
+        container(icons::arrow_up_right(
+            14.0,
+            Color::from_rgba(1.0, 1.0, 1.0, 0.35)
+        ))
         .width(Length::Fill)
         .height(108)
-        .center_x(Length::Fill)
-        .center_y(108)
-        .style(move |_| {
-            let grad = gradient::Linear::new(Radians(2.4))
-                .add_stop(0.0, Color::from_rgb(0.11, 0.11, 0.12))
-                .add_stop(1.0, glow_color);
-            container::Style {
-                background: Some(Background::Gradient(grad.into())),
-                border: Border {
-                    radius: iced::border::Radius {
-                        top_left: 10.0,
-                        top_right: 10.0,
-                        bottom_right: 0.0,
-                        bottom_left: 0.0,
-                    },
-                    ..Default::default()
+        .padding(10)
+        .align_x(iced::alignment::Horizontal::Right)
+        .align_y(iced::alignment::Vertical::Top),
+    ])
+    .width(Length::Fill)
+    .height(108)
+    .clip(true)
+    .style(move |_| {
+        let grad = gradient::Linear::new(Radians(2.4))
+            .add_stop(0.0, Color::from_rgb(0.10, 0.10, 0.12))
+            .add_stop(1.0, glow_color);
+        container::Style {
+            background: Some(Background::Gradient(grad.into())),
+            border: Border {
+                radius: iced::border::Radius {
+                    top_left: 10.0,
+                    top_right: 10.0,
+                    bottom_right: 0.0,
+                    bottom_left: 0.0,
                 },
                 ..Default::default()
-            }
-        });
+            },
+            ..Default::default()
+        }
+    });
 
     let body = container(
         column![
@@ -211,7 +226,7 @@ pub fn action_card<'a, M: Clone + 'a>(
     .width(Length::Fill)
     .padding([12, 16]);
 
-    button(column![art, body].width(Length::Fill))
+    button(column![art, hairline(), body].width(Length::Fill))
         .width(Length::Fill)
         .padding(0)
         .style(|_, status| {
@@ -394,6 +409,39 @@ pub fn avatar_badge<'a, M: 'a>(initials: impl Into<String>, accent: Color) -> El
         ..Default::default()
     })
     .into()
+}
+
+pub fn hairline<'a, M: 'a>() -> Element<'a, M> {
+    container(Space::new().width(Length::Fill).height(1))
+        .style(|_| container::Style {
+            background: Some(Background::Color(BramPalette::BORDER_SUBTLE)),
+            ..Default::default()
+        })
+        .into()
+}
+
+pub fn composer_input<'a, M: Clone + 'a>(
+    placeholder: &'a str,
+    value: &'a str,
+    on_input: impl Fn(String) -> M + 'a,
+) -> Element<'a, M> {
+    text_input(placeholder, value)
+        .on_input(on_input)
+        .padding([10, 6])
+        .size(14)
+        .style(|_, _| text_input::Style {
+            background: Background::Color(Color::TRANSPARENT),
+            border: Border {
+                radius: 0.0.into(),
+                width: 0.0,
+                color: Color::TRANSPARENT,
+            },
+            icon: BramPalette::TEXT_MUTED,
+            placeholder: BramPalette::TEXT_DIM,
+            value: BramPalette::TEXT_PRIMARY,
+            selection: BramPalette::ACCENT_SOFT,
+        })
+        .into()
 }
 
 /// Custom dark `iced 0.14.0` `text_input::Style` with focus orange hairline border.

@@ -14,8 +14,9 @@ use iced::{
 };
 
 use crate::components::{
-    FONT_BOLD, FONT_MONO, action_card, avatar_badge, danger_button, ghost_button, nav_item,
-    panel_card, primary_button, secondary_button, status_pill, styled_input, svg_icon_btn,
+    FONT_BOLD, FONT_MONO, action_card, avatar_badge, composer_input, danger_button, ghost_button,
+    hairline, nav_item, panel_card, primary_button, secondary_button, status_pill, styled_input,
+    svg_icon_btn,
 };
 use crate::icons;
 use crate::theme::BramPalette;
@@ -566,7 +567,31 @@ impl BramApp {
             ));
         }
 
-        col = col.push(self.rail_item("+", false, Message::Navigate(AppRoute::Auth)));
+        col = col.push(container(hairline()).width(32).center_x(Length::Fill));
+        col = col.push(
+            container(svg_icon_btn(
+                icons::plus(18.0, BramPalette::STATUS_ONLINE),
+                44.0,
+                false,
+                false,
+                true,
+                Message::Navigate(AppRoute::Auth),
+            ))
+            .width(Length::Fill)
+            .center_x(Length::Fill),
+        );
+        col = col.push(
+            container(svg_icon_btn(
+                icons::compass(18.0, BramPalette::TEXT_MUTED),
+                44.0,
+                false,
+                false,
+                true,
+                Message::Navigate(AppRoute::Overview),
+            ))
+            .width(Length::Fill)
+            .center_x(Length::Fill),
+        );
 
         container(col)
             .width(68)
@@ -953,6 +978,7 @@ impl BramApp {
         let hero = container(stack![hero_img, hero_overlay])
             .width(Length::Fill)
             .height(224)
+            .clip(true)
             .style(|_| container::Style {
                 border: Border {
                     radius: 12.0.into(),
@@ -1282,16 +1308,51 @@ impl BramApp {
         }
 
         let composer = container(
-            row![
-                styled_input(
-                    "Написать в #общий",
-                    &self.composer_text,
-                    Message::ComposerChanged
-                ),
-                primary_button("Отправить", Message::SendMessage),
-            ]
-            .spacing(8)
-            .align_y(Alignment::Center),
+            container(
+                row![
+                    svg_icon_btn(
+                        icons::plus(16.0, BramPalette::TEXT_MUTED),
+                        34.0,
+                        false,
+                        false,
+                        true,
+                        Message::Navigate(AppRoute::Auth),
+                    ),
+                    composer_input(
+                        "Написать в #общий",
+                        &self.composer_text,
+                        Message::ComposerChanged
+                    ),
+                    svg_icon_btn(
+                        icons::mic(16.0, BramPalette::TEXT_MUTED),
+                        34.0,
+                        false,
+                        false,
+                        true,
+                        Message::ToggleMute,
+                    ),
+                    svg_icon_btn(
+                        icons::send(16.0, Color::WHITE),
+                        34.0,
+                        true,
+                        false,
+                        true,
+                        Message::SendMessage,
+                    ),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+            )
+            .padding([6, 10])
+            .style(|_| container::Style {
+                background: Some(Background::Color(BramPalette::BG_PANEL)),
+                border: Border {
+                    radius: 12.0.into(),
+                    width: 1.0,
+                    color: BramPalette::BORDER_SUBTLE,
+                },
+                ..Default::default()
+            }),
         )
         .padding([12, 20]);
 
@@ -1616,7 +1677,22 @@ impl BramApp {
             column![
                 row![
                     Space::new().width(Length::Fill),
-                    secondary_button("✕ ESC", Message::Navigate(AppRoute::Overview)),
+                    column![
+                        svg_icon_btn(
+                            icons::close(16.0, BramPalette::TEXT_PRIMARY),
+                            36.0,
+                            false,
+                            false,
+                            true,
+                            Message::Navigate(AppRoute::Overview),
+                        ),
+                        text("ESC")
+                            .size(10)
+                            .font(FONT_MONO)
+                            .color(BramPalette::TEXT_DIM),
+                    ]
+                    .spacing(4)
+                    .align_x(Alignment::Center),
                 ],
                 container(content).max_width(720),
             ]

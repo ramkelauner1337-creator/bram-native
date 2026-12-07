@@ -74,3 +74,17 @@ pub fn plus<'a, M: 'a>(size: f32, color: Color) -> Element<'a, M> {
 pub fn close<'a, M: 'a>(size: f32, color: Color) -> Element<'a, M> {
     make_svg(CLOSE, size, color)
 }
+
+const COMPASS: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>"#;
+const ARROW_UP_RIGHT: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" x2="17" y1="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>"#;
+const SEND: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" x2="11" y1="2" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>"#;
+
+pub fn compass<'a, M: 'a>(size: f32, color: Color) -> Element<'a, M> {
+    make_svg(COMPASS, size, color)
+}
+pub fn arrow_up_right<'a, M: 'a>(size: f32, color: Color) -> Element<'a, M> {
+    make_svg(ARROW_UP_RIGHT, size, color)
+}
+pub fn send<'a, M: 'a>(size: f32, color: Color) -> Element<'a, M> {
+    make_svg(SEND, size, color)
+}
