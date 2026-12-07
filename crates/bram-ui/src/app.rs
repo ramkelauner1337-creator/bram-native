@@ -2,8 +2,10 @@ use bram_core::models::{
     AppRoute, ChannelKind, ChannelSummary, ChatMessage, ConnectionStatus, FriendTab, MemberSummary,
     PresenceStatus, ServerSummary, SettingsTab,
 };
+use bram_storage::SecureStore;
+use bram_supabase::{AuthSession, SupabaseAuthClient, SupabaseConfig, SupabaseRestClient};
 use iced::widget::{Space, button, column, container, row, scrollable, text};
-use iced::{Background, Border, Color, Element, Length, Theme};
+use iced::{Background, Border, Color, Element, Length, Task, Theme};
 
 use crate::components::{
     danger_button, ghost_button, lime_hero_button, panel_card, primary_button, styled_input,
@@ -11,7 +13,7 @@ use crate::components::{
 use crate::theme::BramPalette;
 
 pub fn run() -> iced::Result {
-    iced::application(BramApp::new, BramApp::update, BramApp::view)
+    iced::application(BramApp::boot, BramApp::update, BramApp::view)
         .title("Bram Native")
         .theme(|_: &BramApp| Theme::Dark)
         .run()
@@ -20,6 +22,9 @@ pub fn run() -> iced::Result {
 pub struct BramApp {
     pub route: AppRoute,
     pub connection: ConnectionStatus,
+    pub supabase_url: String,
+    pub supabase_anon_key: String,
+    pub session: Option<AuthSession>,
     pub servers: Vec<ServerSummary>,
     pub channels: Vec<ChannelSummary>,
     pub messages: Vec<ChatMessage>,
@@ -58,10 +63,18 @@ pub enum Message {
     ToggleDeafen,
     ToggleCamera,
     ToggleScreenShare,
+    SupabaseUrlChanged(String),
+    SupabaseKeyChanged(String),
     AuthEmailChanged(String),
     AuthPasswordChanged(String),
     MfaCodeChanged(String),
     SubmitAuth,
+    SignOut,
+    AuthCompleted(Result<AuthSession, String>),
+    ServersLoaded(Result<Vec<ServerSummary>, String>),
+    ChannelsLoaded(Result<Vec<ChannelSummary>, String>),
+    MessagesLoaded(Result<Vec<ChatMessage>, String>),
+    MessageSent(Result<ChatMessage, String>),
     SubmitMfa,
     ComposerChanged(String),
     SendMessage,
@@ -79,9 +92,23 @@ impl Default for BramApp {
 
 impl BramApp {
     pub fn new() -> Self {
+        let env_cfg = SupabaseConfig::from_env().ok();
+        let store = SecureStore::default_native();
+        let saved_session = SupabaseAuthClient::load_session(&store).ok().flatten();
+        let connection = if saved_session.is_some() && env_cfg.is_some() {
+            ConnectionStatus::Connecting
+        } else {
+            ConnectionStatus::Disconnected
+        };
         Self {
             route: AppRoute::Overview,
-            connection: ConnectionStatus::Disconnected,
+            connection,
+            supabase_url: env_cfg.as_ref().map(|c| c.url.clone()).unwrap_or_default(),
+            supabase_anon_key: env_cfg
+                .as_ref()
+                .map(|c| c.anon_key.clone())
+                .unwrap_or_default(),
+            session: saved_session,
             servers: Vec::new(),
             channels: Vec::new(),
             messages: Vec::new(),
@@ -103,26 +130,58 @@ impl BramApp {
             dpapi_ready: true,
             p2p_fingerprint: None,
             tofu_count: 0,
-            gpu_adapter_summary: "Probe pending".to_string(),
+            gpu_adapter_summary: "Probed on startup".to_string(),
         }
     }
 
-    pub fn update(&mut self, msg: Message) {
+    pub fn boot() -> (Self, Task<Message>) {
+        let app = Self::new();
+        if let (Some(cfg), Some(sess)) = (app.current_config().ok(), app.session.clone()) {
+            let task = Task::perform(
+                async move {
+                    let rest = SupabaseRestClient::new(cfg).map_err(|e| e.to_string())?;
+                    rest.fetch_servers(&sess.access_token)
+                        .await
+                        .map_err(|e| e.to_string())
+                },
+                Message::ServersLoaded,
+            );
+            return (app, task);
+        }
+        (app, Task::none())
+    }
+
+    fn current_config(&self) -> Result<SupabaseConfig, String> {
+        SupabaseConfig::new(self.supabase_url.clone(), self.supabase_anon_key.clone())
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn update(&mut self, msg: Message) -> Task<Message> {
         match msg {
             Message::Navigate(route) => {
                 self.route = route;
                 if matches!(route, AppRoute::Overview | AppRoute::Friends(_)) {
                     self.active_server_id = None;
                 }
+                Task::none()
             }
             Message::SelectServer(id) => {
                 self.active_server_id = Some(id.clone());
-                self.active_channel_id = self
-                    .channels
-                    .iter()
-                    .find(|c| c.server_id == id)
-                    .map(|c| c.id.clone());
+                self.active_channel_id = None;
+                self.messages.clear();
                 self.route = AppRoute::Channel;
+                if let (Ok(cfg), Some(sess)) = (self.current_config(), self.session.clone()) {
+                    return Task::perform(
+                        async move {
+                            let rest = SupabaseRestClient::new(cfg).map_err(|e| e.to_string())?;
+                            rest.fetch_channels(&sess.access_token, &id)
+                                .await
+                                .map_err(|e| e.to_string())
+                        },
+                        Message::ChannelsLoaded,
+                    );
+                }
+                Task::none()
             }
             Message::SelectChannel(id) => {
                 let kind = self
@@ -131,33 +190,177 @@ impl BramApp {
                     .find(|c| c.id == id)
                     .map(|c| c.kind)
                     .unwrap_or(ChannelKind::Text);
-                self.active_channel_id = Some(id);
+                self.active_channel_id = Some(id.clone());
                 self.route = match kind {
                     ChannelKind::Text => AppRoute::Channel,
                     ChannelKind::Voice => AppRoute::Voice,
                 };
+                if kind == ChannelKind::Text
+                    && let (Ok(cfg), Some(sess)) = (self.current_config(), self.session.clone())
+                {
+                    return Task::perform(
+                        async move {
+                            let rest = SupabaseRestClient::new(cfg).map_err(|e| e.to_string())?;
+                            rest.fetch_messages(&sess.access_token, &id, 50)
+                                .await
+                                .map_err(|e| e.to_string())
+                        },
+                        Message::MessagesLoaded,
+                    );
+                }
+                Task::none()
             }
-            Message::ToggleMute => self.muted = !self.muted,
+            Message::ToggleMute => {
+                self.muted = !self.muted;
+                Task::none()
+            }
             Message::ToggleDeafen => {
                 self.deafened = !self.deafened;
                 if self.deafened {
                     self.muted = true;
                 }
+                Task::none()
             }
-            Message::ToggleCamera => self.camera_on = !self.camera_on,
-            Message::ToggleScreenShare => self.screen_sharing = !self.screen_sharing,
-            Message::AuthEmailChanged(v) => self.auth_email = v,
-            Message::AuthPasswordChanged(v) => self.auth_password = v,
-            Message::MfaCodeChanged(v) => self.mfa_code = v,
+            Message::ToggleCamera => {
+                self.camera_on = !self.camera_on;
+                Task::none()
+            }
+            Message::ToggleScreenShare => {
+                self.screen_sharing = !self.screen_sharing;
+                Task::none()
+            }
+            Message::SupabaseUrlChanged(v) => {
+                self.supabase_url = v;
+                Task::none()
+            }
+            Message::SupabaseKeyChanged(v) => {
+                self.supabase_anon_key = v;
+                Task::none()
+            }
+            Message::AuthEmailChanged(v) => {
+                self.auth_email = v;
+                Task::none()
+            }
+            Message::AuthPasswordChanged(v) => {
+                self.auth_password = v;
+                Task::none()
+            }
+            Message::MfaCodeChanged(v) => {
+                self.mfa_code = v;
+                Task::none()
+            }
             Message::SubmitAuth => {
                 if self.auth_email.trim().is_empty() || self.auth_password.is_empty() {
                     self.status_banner = Some("Введите email и пароль.".into());
-                } else if self.connection != ConnectionStatus::Connected {
-                    self.status_banner = Some(
-                        "Нет настроенного подключения Supabase (задайте BRAM_SUPABASE_URL и BRAM_SUPABASE_ANON_KEY)."
-                            .into(),
-                    );
+                    return Task::none();
                 }
+                let cfg = match self.current_config() {
+                    Ok(c) => c,
+                    Err(e) => {
+                        self.status_banner = Some(format!("Ошибка конфигурации Supabase: {e}"));
+                        return Task::none();
+                    }
+                };
+                let email = self.auth_email.trim().to_string();
+                let password = self.auth_password.clone();
+                self.connection = ConnectionStatus::Connecting;
+                self.status_banner = None;
+                Task::perform(
+                    async move {
+                        let auth = SupabaseAuthClient::new(cfg).map_err(|e| e.to_string())?;
+                        let session = auth
+                            .sign_in_with_password(&email, &password)
+                            .await
+                            .map_err(|e| e.to_string())?;
+                        let store = SecureStore::default_native();
+                        SupabaseAuthClient::persist_session(&store, &session)
+                            .map_err(|e| e.to_string())?;
+                        Ok(session)
+                    },
+                    Message::AuthCompleted,
+                )
+            }
+            Message::AuthCompleted(res) => match res {
+                Ok(session) => {
+                    self.auth_password.clear();
+                    self.connection = ConnectionStatus::Connected;
+                    self.session = Some(session.clone());
+                    self.route = AppRoute::Overview;
+                    self.status_banner =
+                        Some("Авторизация успешна, сессия сохранена в Windows DPAPI.".into());
+                    if let Ok(cfg) = self.current_config() {
+                        return Task::perform(
+                            async move {
+                                let rest =
+                                    SupabaseRestClient::new(cfg).map_err(|e| e.to_string())?;
+                                rest.fetch_servers(&session.access_token)
+                                    .await
+                                    .map_err(|e| e.to_string())
+                            },
+                            Message::ServersLoaded,
+                        );
+                    }
+                    Task::none()
+                }
+                Err(err) => {
+                    self.connection = ConnectionStatus::Disconnected;
+                    self.status_banner = Some(format!("Ошибка входа: {err}"));
+                    Task::none()
+                }
+            },
+            Message::SignOut => {
+                let store = SecureStore::default_native();
+                let _ = SupabaseAuthClient::clear_session(&store);
+                self.session = None;
+                self.servers.clear();
+                self.channels.clear();
+                self.messages.clear();
+                self.active_server_id = None;
+                self.active_channel_id = None;
+                self.connection = ConnectionStatus::Disconnected;
+                self.route = AppRoute::Auth;
+                self.status_banner = Some("Сессия очищена из DPAPI.".into());
+                Task::none()
+            }
+            Message::ServersLoaded(res) => {
+                match res {
+                    Ok(servers) => {
+                        self.servers = servers;
+                        self.connection = ConnectionStatus::Connected;
+                    }
+                    Err(err) => {
+                        self.connection = ConnectionStatus::Disconnected;
+                        self.status_banner = Some(format!("Не удалось загрузить серверы: {err}"));
+                    }
+                }
+                Task::none()
+            }
+            Message::ChannelsLoaded(res) => {
+                match res {
+                    Ok(channels) => {
+                        let first_text = channels
+                            .iter()
+                            .find(|c| c.kind == ChannelKind::Text)
+                            .map(|c| c.id.clone());
+                        self.channels = channels;
+                        if let Some(ch_id) = first_text {
+                            return self.update(Message::SelectChannel(ch_id));
+                        }
+                    }
+                    Err(err) => {
+                        self.status_banner = Some(format!("Не удалось загрузить каналы: {err}"));
+                    }
+                }
+                Task::none()
+            }
+            Message::MessagesLoaded(res) => {
+                match res {
+                    Ok(msgs) => self.messages = msgs,
+                    Err(err) => {
+                        self.status_banner = Some(format!("Не удалось загрузить сообщения: {err}"));
+                    }
+                }
+                Task::none()
             }
             Message::SubmitMfa => {
                 if self.mfa_code.trim().len() != 6 {
@@ -165,21 +368,64 @@ impl BramApp {
                 } else {
                     self.status_banner = Some("Нет активной MFA-сессии Supabase.".into());
                 }
+                Task::none()
             }
-            Message::ComposerChanged(v) => self.composer_text = v,
+            Message::ComposerChanged(v) => {
+                self.composer_text = v;
+                Task::none()
+            }
             Message::SendMessage => {
-                if self.composer_text.trim().is_empty() {
-                    return;
+                let text_body = self.composer_text.trim().to_string();
+                if text_body.is_empty() {
+                    return Task::none();
                 }
-                if self.connection != ConnectionStatus::Connected {
-                    self.status_banner =
-                        Some("Отправка невозможна: клиент не подключён к Supabase.".into());
-                }
+                let (Ok(cfg), Some(sess), Some(ch_id)) = (
+                    self.current_config(),
+                    self.session.clone(),
+                    self.active_channel_id.clone(),
+                ) else {
+                    self.status_banner = Some(
+                        "Отправка невозможна: клиент не подключён к Supabase или не выбран канал."
+                            .into(),
+                    );
+                    return Task::none();
+                };
+                self.composer_text.clear();
+                Task::perform(
+                    async move {
+                        let rest = SupabaseRestClient::new(cfg).map_err(|e| e.to_string())?;
+                        rest.send_message(&sess.access_token, &ch_id, &text_body)
+                            .await
+                            .map_err(|e| e.to_string())
+                    },
+                    Message::MessageSent,
+                )
             }
-            Message::ToggleReduceMotion => self.reduce_motion = !self.reduce_motion,
-            Message::ToggleGlass => self.glass_enabled = !self.glass_enabled,
-            Message::TogglePtt => self.ptt_enabled = !self.ptt_enabled,
-            Message::DismissBanner => self.status_banner = None,
+            Message::MessageSent(res) => {
+                match res {
+                    Ok(msg) => self.messages.push(msg),
+                    Err(err) => {
+                        self.status_banner = Some(format!("Ошибка отправки сообщения: {err}"));
+                    }
+                }
+                Task::none()
+            }
+            Message::ToggleReduceMotion => {
+                self.reduce_motion = !self.reduce_motion;
+                Task::none()
+            }
+            Message::ToggleGlass => {
+                self.glass_enabled = !self.glass_enabled;
+                Task::none()
+            }
+            Message::TogglePtt => {
+                self.ptt_enabled = !self.ptt_enabled;
+                Task::none()
+            }
+            Message::DismissBanner => {
+                self.status_banner = None;
+                Task::none()
+            }
         }
     }
 
@@ -316,10 +562,16 @@ impl BramApp {
             ));
         }
 
+        let user_label = self
+            .session
+            .as_ref()
+            .and_then(|s| s.user_id.as_deref())
+            .unwrap_or("Не авторизован");
+
         let user_panel = container(
             row![
                 column![
-                    text("Не авторизован").size(13).color(Color::WHITE),
+                    text(user_label).size(13).color(Color::WHITE),
                     text(match self.connection {
                         ConnectionStatus::Disconnected => "Offline",
                         ConnectionStatus::Connecting => "Connecting…",
@@ -406,9 +658,11 @@ impl BramApp {
         let hero = container(
             column![
                 text("Bram Native").size(24).color(Color::WHITE),
-                text("Полностью нативный Rust-клиент (Iced 0.14 + wgpu + Windows DPAPI).")
-                    .size(14)
-                    .color(BramPalette::TEXT_PRIMARY),
+                text(
+                    "Полностью нативный Rust-клиент (Iced 0.14 + wgpu + Windows DPAPI + Supabase)."
+                )
+                .size(14)
+                .color(BramPalette::TEXT_PRIMARY),
                 row![
                     lime_hero_button(
                         "Открыть безопасность и P2P",
@@ -463,8 +717,8 @@ impl BramApp {
             ),
             panel_card(
                 column![
-                    text("GPU / DXGI").size(14).color(Color::WHITE),
-                    text(self.gpu_adapter_summary.as_str())
+                    text("Серверов загружено").size(14).color(Color::WHITE),
+                    text(self.servers.len().to_string())
                         .size(13)
                         .color(BramPalette::TEXT_MUTED),
                 ]
@@ -478,16 +732,32 @@ impl BramApp {
     }
 
     fn view_auth(&self) -> Element<'_, Message> {
+        let mut actions = row![
+            primary_button("Войти", Message::SubmitAuth),
+            ghost_button("Ввести код MFA", false, Message::Navigate(AppRoute::Mfa)),
+        ]
+        .spacing(10);
+
+        if self.session.is_some() {
+            actions = actions.push(danger_button("Выйти", Message::SignOut));
+        }
+
         panel_card(
             column![
-                text("Вход в Bram").size(20).color(Color::WHITE),
+                text("Вход в Bram (Supabase)").size(20).color(Color::WHITE),
+                styled_input(
+                    "Supabase URL (https://...supabase.co)",
+                    &self.supabase_url,
+                    Message::SupabaseUrlChanged
+                ),
+                styled_input(
+                    "Supabase Anon Key",
+                    &self.supabase_anon_key,
+                    Message::SupabaseKeyChanged
+                ),
                 styled_input("Email", &self.auth_email, Message::AuthEmailChanged),
                 styled_input("Пароль", &self.auth_password, Message::AuthPasswordChanged),
-                row![
-                    primary_button("Войти", Message::SubmitAuth),
-                    ghost_button("Ввести код MFA", false, Message::Navigate(AppRoute::Mfa)),
-                ]
-                .spacing(10),
+                actions,
             ]
             .spacing(12)
             .into(),
@@ -555,7 +825,7 @@ impl BramApp {
         let mut msg_list = column![].spacing(10);
         if self.messages.is_empty() {
             msg_list = msg_list.push(
-                text("Сообщений пока нет. Подключитесь к Supabase для синхронизации канала.")
+                text("Сообщений пока нет. Выберите сервер и канал после авторизации.")
                     .size(13)
                     .color(BramPalette::TEXT_MUTED),
             );
@@ -844,30 +1114,30 @@ mod tests {
     fn deafen_implies_mute_and_navigation_updates_route() {
         let mut app = BramApp::new();
         assert_eq!(app.route, AppRoute::Overview);
-        app.update(Message::ToggleDeafen);
+        let _ = app.update(Message::ToggleDeafen);
         assert!(app.deafened && app.muted);
-        app.update(Message::Navigate(AppRoute::Settings(SettingsTab::Security)));
+        let _ = app.update(Message::Navigate(AppRoute::Settings(SettingsTab::Security)));
         assert_eq!(app.route, AppRoute::Settings(SettingsTab::Security));
     }
 
     #[test]
     fn offline_send_and_auth_never_fake_success() {
         let mut app = BramApp::new();
-        app.update(Message::ComposerChanged("hello".into()));
-        app.update(Message::SendMessage);
+        let _ = app.update(Message::ComposerChanged("hello".into()));
+        let _ = app.update(Message::SendMessage);
         assert!(app.messages.is_empty());
         assert!(app.status_banner.is_some());
 
-        app.update(Message::SubmitAuth);
+        let _ = app.update(Message::SubmitAuth);
         assert!(app.status_banner.as_deref().unwrap().contains("email"));
     }
 
     #[test]
     fn settings_toggles_update_state() {
         let mut app = BramApp::new();
-        app.update(Message::ToggleReduceMotion);
-        app.update(Message::ToggleGlass);
-        app.update(Message::TogglePtt);
+        let _ = app.update(Message::ToggleReduceMotion);
+        let _ = app.update(Message::ToggleGlass);
+        let _ = app.update(Message::TogglePtt);
         assert!(app.reduce_motion);
         assert!(!app.glass_enabled);
         assert!(app.ptt_enabled);

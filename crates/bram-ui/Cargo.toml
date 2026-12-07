@@ -6,4 +6,6 @@ rust-version.workspace = true
 
 [dependencies]
 bram-core = { path = "../bram-core" }
+bram-storage = { path = "../bram-storage" }
+bram-supabase = { path = "../bram-supabase" }
 iced.workspace = true

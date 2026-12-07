@@ -6,6 +6,6 @@ pub mod storage;
 
 pub use auth::{AuthSession, SupabaseAuthClient};
 pub use config::SupabaseConfig;
-pub use realtime::{PhoenixMessage, ReconnectBackoff};
+pub use realtime::{PhoenixMessage, ReconnectBackoff, join_realtime_once};
 pub use rest::SupabaseRestClient;
 pub use storage::SupabaseStorageClient;
