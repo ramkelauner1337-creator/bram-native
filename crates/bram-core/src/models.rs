@@ -17,11 +17,20 @@ pub enum ChannelKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AppRoute {
     Auth,
+    Mfa,
     Overview,
-    Friends,
+    Friends(FriendTab),
     Channel,
     Voice,
     Settings(SettingsTab),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FriendTab {
+    Online,
+    All,
+    Pending,
+    Blocked,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

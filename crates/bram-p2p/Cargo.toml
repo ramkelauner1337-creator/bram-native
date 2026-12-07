@@ -1,0 +1,23 @@
+[package]
+name = "bram-p2p"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+aes-gcm.workspace = true
+base64.workspace = true
+bram-core = { path = "../bram-core" }
+bram-storage = { path = "../bram-storage" }
+ed25519-dalek.workspace = true
+fips204.workspace = true
+hex.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+uuid.workspace = true

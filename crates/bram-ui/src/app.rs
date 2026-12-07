@@ -1,9 +1,13 @@
 use bram_core::models::{
-    AppRoute, ChannelKind, ChannelSummary, ConnectionStatus, ServerSummary, SettingsTab,
+    AppRoute, ChannelKind, ChannelSummary, ChatMessage, ConnectionStatus, FriendTab, MemberSummary,
+    PresenceStatus, ServerSummary, SettingsTab,
 };
 use iced::widget::{Space, button, column, container, row, scrollable, text};
 use iced::{Background, Border, Color, Element, Length, Theme};
 
+use crate::components::{
+    danger_button, ghost_button, lime_hero_button, panel_card, primary_button, styled_input,
+};
 use crate::theme::BramPalette;
 
 pub fn run() -> iced::Result {
@@ -18,11 +22,31 @@ pub struct BramApp {
     pub connection: ConnectionStatus,
     pub servers: Vec<ServerSummary>,
     pub channels: Vec<ChannelSummary>,
+    pub messages: Vec<ChatMessage>,
+    pub members: Vec<MemberSummary>,
     pub active_server_id: Option<String>,
     pub active_channel_id: Option<String>,
+    // Voice & Media local state
     pub muted: bool,
     pub deafened: bool,
+    pub camera_on: bool,
+    pub screen_sharing: bool,
+    // Auth & MFA form state
+    pub auth_email: String,
+    pub auth_password: String,
+    pub mfa_code: String,
+    pub status_banner: Option<String>,
+    // Chat composer state
+    pub composer_text: String,
+    // Settings / Appearance state
+    pub reduce_motion: bool,
+    pub glass_enabled: bool,
+    pub ptt_enabled: bool,
+    // P2P & Storage diagnostics
     pub dpapi_ready: bool,
+    pub p2p_fingerprint: Option<String>,
+    pub tofu_count: usize,
+    pub gpu_adapter_summary: String,
 }
 
 #[derive(Debug, Clone)]
@@ -32,6 +56,19 @@ pub enum Message {
     SelectChannel(String),
     ToggleMute,
     ToggleDeafen,
+    ToggleCamera,
+    ToggleScreenShare,
+    AuthEmailChanged(String),
+    AuthPasswordChanged(String),
+    MfaCodeChanged(String),
+    SubmitAuth,
+    SubmitMfa,
+    ComposerChanged(String),
+    SendMessage,
+    ToggleReduceMotion,
+    ToggleGlass,
+    TogglePtt,
+    DismissBanner,
 }
 
 impl Default for BramApp {
@@ -47,11 +84,26 @@ impl BramApp {
             connection: ConnectionStatus::Disconnected,
             servers: Vec::new(),
             channels: Vec::new(),
+            messages: Vec::new(),
+            members: Vec::new(),
             active_server_id: None,
             active_channel_id: None,
             muted: false,
             deafened: false,
+            camera_on: false,
+            screen_sharing: false,
+            auth_email: String::new(),
+            auth_password: String::new(),
+            mfa_code: String::new(),
+            status_banner: None,
+            composer_text: String::new(),
+            reduce_motion: false,
+            glass_enabled: true,
+            ptt_enabled: false,
             dpapi_ready: true,
+            p2p_fingerprint: None,
+            tofu_count: 0,
+            gpu_adapter_summary: "Probe pending".to_string(),
         }
     }
 
@@ -59,7 +111,7 @@ impl BramApp {
         match msg {
             Message::Navigate(route) => {
                 self.route = route;
-                if matches!(route, AppRoute::Overview | AppRoute::Friends) {
+                if matches!(route, AppRoute::Overview | AppRoute::Friends(_)) {
                     self.active_server_id = None;
                 }
             }
@@ -85,32 +137,66 @@ impl BramApp {
                     ChannelKind::Voice => AppRoute::Voice,
                 };
             }
-            Message::ToggleMute => {
-                self.muted = !self.muted;
-            }
+            Message::ToggleMute => self.muted = !self.muted,
             Message::ToggleDeafen => {
                 self.deafened = !self.deafened;
                 if self.deafened {
                     self.muted = true;
                 }
             }
+            Message::ToggleCamera => self.camera_on = !self.camera_on,
+            Message::ToggleScreenShare => self.screen_sharing = !self.screen_sharing,
+            Message::AuthEmailChanged(v) => self.auth_email = v,
+            Message::AuthPasswordChanged(v) => self.auth_password = v,
+            Message::MfaCodeChanged(v) => self.mfa_code = v,
+            Message::SubmitAuth => {
+                if self.auth_email.trim().is_empty() || self.auth_password.is_empty() {
+                    self.status_banner = Some("Введите email и пароль.".into());
+                } else if self.connection != ConnectionStatus::Connected {
+                    self.status_banner = Some(
+                        "Нет настроенного подключения Supabase (задайте BRAM_SUPABASE_URL и BRAM_SUPABASE_ANON_KEY)."
+                            .into(),
+                    );
+                }
+            }
+            Message::SubmitMfa => {
+                if self.mfa_code.trim().len() != 6 {
+                    self.status_banner = Some("Код MFA должен содержать 6 цифр.".into());
+                } else {
+                    self.status_banner = Some("Нет активной MFA-сессии Supabase.".into());
+                }
+            }
+            Message::ComposerChanged(v) => self.composer_text = v,
+            Message::SendMessage => {
+                if self.composer_text.trim().is_empty() {
+                    return;
+                }
+                if self.connection != ConnectionStatus::Connected {
+                    self.status_banner =
+                        Some("Отправка невозможна: клиент не подключён к Supabase.".into());
+                }
+            }
+            Message::ToggleReduceMotion => self.reduce_motion = !self.reduce_motion,
+            Message::ToggleGlass => self.glass_enabled = !self.glass_enabled,
+            Message::TogglePtt => self.ptt_enabled = !self.ptt_enabled,
+            Message::DismissBanner => self.status_banner = None,
         }
     }
 
     pub fn view(&self) -> Element<'_, Message> {
-        let server_rail = self.view_server_rail();
-        let sidebar = self.view_sidebar();
-        let main_pane = self.view_main();
-        let member_list = self.view_member_list();
-
-        row![server_rail, sidebar, main_pane, member_list]
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .into()
+        row![
+            self.view_server_rail(),
+            self.view_sidebar(),
+            self.view_main(),
+            self.view_member_list(),
+        ]
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .into()
     }
 
     fn view_server_rail(&self) -> Element<'_, Message> {
-        let home_active = matches!(self.route, AppRoute::Overview | AppRoute::Friends);
+        let home_active = matches!(self.route, AppRoute::Overview | AppRoute::Friends(_));
         let mut col = column![
             button(text("BR").size(14))
                 .width(44)
@@ -190,35 +276,44 @@ impl BramApp {
                     ChannelKind::Voice => "🔊 ",
                 };
                 let active = self.active_channel_id.as_deref() == Some(ch.id.as_str());
-                nav = nav.push(
-                    button(text(format!("{prefix}{}", ch.name)).size(14))
-                        .width(Length::Fill)
-                        .style(move |_, _| button::Style {
-                            background: Some(Background::Color(if active {
-                                Color::from_rgba(1.0, 1.0, 1.0, 0.08)
-                            } else {
-                                Color::TRANSPARENT
-                            })),
-                            text_color: if active {
-                                Color::WHITE
-                            } else {
-                                BramPalette::TEXT_MUTED
-                            },
-                            border: Border {
-                                radius: 6.0.into(),
-                                ..Default::default()
-                            },
-                            ..Default::default()
-                        })
-                        .on_press(Message::SelectChannel(ch.id.clone())),
-                );
+                nav = nav.push(ghost_button(
+                    format!("{prefix}{}", ch.name),
+                    active,
+                    Message::SelectChannel(ch.id.clone()),
+                ));
             }
         } else {
             nav = nav.push(text("BRAM NATIVE").size(12).color(BramPalette::TEXT_MUTED));
-            nav = nav.push(self.nav_row("Обзор", AppRoute::Overview));
-            nav = nav.push(self.nav_row("Друзья", AppRoute::Friends));
-            nav = nav.push(self.nav_row("Авторизация", AppRoute::Auth));
-            nav = nav.push(self.nav_row("Настройки", AppRoute::Settings(SettingsTab::Account)));
+            nav = nav.push(ghost_button(
+                "Обзор",
+                self.route == AppRoute::Overview,
+                Message::Navigate(AppRoute::Overview),
+            ));
+            nav = nav.push(ghost_button(
+                "Друзья",
+                matches!(self.route, AppRoute::Friends(_)),
+                Message::Navigate(AppRoute::Friends(FriendTab::Online)),
+            ));
+            nav = nav.push(ghost_button(
+                "Чат",
+                self.route == AppRoute::Channel,
+                Message::Navigate(AppRoute::Channel),
+            ));
+            nav = nav.push(ghost_button(
+                "Голос / Видео",
+                self.route == AppRoute::Voice,
+                Message::Navigate(AppRoute::Voice),
+            ));
+            nav = nav.push(ghost_button(
+                "Вход / MFA",
+                matches!(self.route, AppRoute::Auth | AppRoute::Mfa),
+                Message::Navigate(AppRoute::Auth),
+            ));
+            nav = nav.push(ghost_button(
+                "Настройки",
+                matches!(self.route, AppRoute::Settings(_)),
+                Message::Navigate(AppRoute::Settings(SettingsTab::Account)),
+            ));
         }
 
         let user_panel = container(
@@ -226,7 +321,7 @@ impl BramApp {
                 column![
                     text("Не авторизован").size(13).color(Color::WHITE),
                     text(match self.connection {
-                        ConnectionStatus::Disconnected => "Offline (Stage 7 pending)",
+                        ConnectionStatus::Disconnected => "Offline",
                         ConnectionStatus::Connecting => "Connecting…",
                         ConnectionStatus::Connected => "Online",
                         ConnectionStatus::Reconnecting => "Reconnecting…",
@@ -271,141 +366,33 @@ impl BramApp {
             .into()
     }
 
-    fn nav_row<'a>(&self, label: &'a str, target: AppRoute) -> Element<'a, Message> {
-        let active = self.route == target;
-        button(text(label).size(14))
-            .width(Length::Fill)
-            .style(move |_, _| button::Style {
-                background: Some(Background::Color(if active {
-                    Color::from_rgba(1.0, 1.0, 1.0, 0.08)
-                } else {
-                    Color::TRANSPARENT
-                })),
-                text_color: if active {
-                    Color::WHITE
-                } else {
-                    BramPalette::TEXT_PRIMARY
-                },
-                border: Border {
-                    radius: 6.0.into(),
-                    ..Default::default()
-                },
-                ..Default::default()
-            })
-            .on_press(Message::Navigate(target))
-            .into()
-    }
-
     fn view_main(&self) -> Element<'_, Message> {
+        let mut root = column![].spacing(12).padding(20).width(Length::Fill);
+
+        if let Some(banner) = &self.status_banner {
+            root = root.push(panel_card(
+                row![
+                    text(banner.as_str()).size(13).color(BramPalette::CARD_INK),
+                    Space::new().width(Length::Fill),
+                    ghost_button("Скрыть", false, Message::DismissBanner),
+                ]
+                .into(),
+            ));
+        }
+
         let body: Element<'_, Message> = match self.route {
-            AppRoute::Overview => column![
-                container(
-                    column![
-                        text("Bram Native — Rust Desktop Foundation")
-                            .size(22)
-                            .color(Color::WHITE),
-                        text("Нативный интерфейс на Iced 0.14 (без Electron / Tauri / WebView2).")
-                            .size(14)
-                            .color(BramPalette::TEXT_PRIMARY),
-                        button(text("Открыть настройки безопасности").size(13))
-                            .style(|_, _| button::Style {
-                                background: Some(Background::Color(BramPalette::HERO_LIME)),
-                                text_color: BramPalette::HERO_LIME_TEXT,
-                                border: Border {
-                                    radius: 6.0.into(),
-                                    ..Default::default()
-                                },
-                                ..Default::default()
-                            })
-                            .on_press(Message::Navigate(AppRoute::Settings(SettingsTab::Security))),
-                    ]
-                    .spacing(12),
-                )
-                .padding(24)
-                .width(Length::Fill)
-                .style(|_| container::Style {
-                    background: Some(Background::Color(BramPalette::BG_HERO)),
-                    border: Border {
-                        radius: 8.0.into(),
-                        width: 1.0,
-                        color: BramPalette::BORDER_SUBTLE,
-                    },
-                    ..Default::default()
-                }),
-                text(format!(
-                    "DPAPI Secure Storage: {}",
-                    if self.dpapi_ready { "READY" } else { "ERROR" }
-                ))
-                .size(13)
-                .color(BramPalette::CARD_INK),
-                text("Supabase Auth / Realtime / LiveKit: NOT IMPLEMENTED (запланировано на Stages 7–11)")
-                    .size(13)
-                    .color(BramPalette::TEXT_MUTED),
-            ]
-            .spacing(16)
-            .padding(24)
-            .into(),
-            AppRoute::Auth => column![
-                text("Вход в Bram").size(20).color(Color::WHITE),
-                text("Интеграция с Supabase Auth и Steam Login реализуется на Stage 7.")
-                    .size(14)
-                    .color(BramPalette::TEXT_MUTED),
-            ]
-            .spacing(12)
-            .padding(24)
-            .into(),
-            AppRoute::Friends => column![
-                text("Друзья").size(20).color(Color::WHITE),
-                text("Подключитесь к Supabase (Stage 7) для загрузки списка друзей и запросов.")
-                    .size(14)
-                    .color(BramPalette::TEXT_MUTED),
-            ]
-            .spacing(12)
-            .padding(24)
-            .into(),
-            AppRoute::Channel => column![
-                text("Чат канала").size(20).color(Color::WHITE),
-                text("Нет активного подключения к Supabase Realtime.")
-                    .size(14)
-                    .color(BramPalette::TEXT_MUTED),
-            ]
-            .spacing(12)
-            .padding(24)
-            .into(),
-            AppRoute::Voice => column![
-                text("Голосовой канал").size(20).color(Color::WHITE),
-                text("LiveKit Native Audio/Video/Screen Capture реализуется на Stages 10–11.")
-                    .size(14)
-                    .color(BramPalette::TEXT_MUTED),
-            ]
-            .spacing(12)
-            .padding(24)
-            .into(),
-            AppRoute::Settings(tab) => {
-                let tabs = row![
-                    self.settings_tab_btn("Аккаунт", SettingsTab::Account, tab),
-                    self.settings_tab_btn("Внешний вид", SettingsTab::Appearance, tab),
-                    self.settings_tab_btn("Голос и видео", SettingsTab::VoiceAndVideo, tab),
-                    self.settings_tab_btn("Сеть", SettingsTab::Network, tab),
-                    self.settings_tab_btn("Безопасность", SettingsTab::Security, tab),
-                    self.settings_tab_btn("Обновления", SettingsTab::Updates, tab),
-                    self.settings_tab_btn("Админ", SettingsTab::Admin, tab),
-                ]
-                .spacing(6);
-                column![
-                    text("Настройки").size(20).color(Color::WHITE),
-                    tabs,
-                    text(format!("Активная вкладка: {tab:?}"))
-                        .size(14)
-                        .color(BramPalette::TEXT_PRIMARY),
-                ]
-                .spacing(14)
-                .padding(24)
-                .into()
-            }
+            AppRoute::Overview => self.view_overview(),
+            AppRoute::Auth => self.view_auth(),
+            AppRoute::Mfa => self.view_mfa(),
+            AppRoute::Friends(tab) => self.view_friends(tab),
+            AppRoute::Channel => self.view_chat(),
+            AppRoute::Voice => self.view_voice(),
+            AppRoute::Settings(tab) => self.view_settings(tab),
         };
 
-        container(body)
+        root = root.push(body);
+
+        container(root)
             .width(Length::Fill)
             .height(Length::Fill)
             .style(|_| container::Style {
@@ -415,54 +402,437 @@ impl BramApp {
             .into()
     }
 
-    fn settings_tab_btn<'a>(
-        &self,
-        label: &'a str,
-        target: SettingsTab,
-        current: SettingsTab,
-    ) -> Element<'a, Message> {
-        let active = target == current;
-        button(text(label).size(12))
-            .style(move |_, _| button::Style {
-                background: Some(Background::Color(if active {
-                    BramPalette::ACCENT_PRIMARY
+    fn view_overview(&self) -> Element<'_, Message> {
+        let hero = container(
+            column![
+                text("Bram Native").size(24).color(Color::WHITE),
+                text("Полностью нативный Rust-клиент (Iced 0.14 + wgpu + Windows DPAPI).")
+                    .size(14)
+                    .color(BramPalette::TEXT_PRIMARY),
+                row![
+                    lime_hero_button(
+                        "Открыть безопасность и P2P",
+                        Message::Navigate(AppRoute::Settings(SettingsTab::Security))
+                    ),
+                    ghost_button("Вход в аккаунт", false, Message::Navigate(AppRoute::Auth)),
+                ]
+                .spacing(10),
+            ]
+            .spacing(12),
+        )
+        .padding(24)
+        .width(Length::Fill)
+        .style(|_| container::Style {
+            background: Some(Background::Color(BramPalette::BG_HERO)),
+            border: Border {
+                radius: 8.0.into(),
+                width: 1.0,
+                color: BramPalette::BORDER_SUBTLE,
+            },
+            ..Default::default()
+        });
+
+        let cards = row![
+            panel_card(
+                column![
+                    text("DPAPI Storage").size(14).color(Color::WHITE),
+                    text(if self.dpapi_ready {
+                        "Готово (изолировано)"
+                    } else {
+                        "Ошибка"
+                    })
+                    .size(13)
+                    .color(BramPalette::CARD_INK),
+                ]
+                .spacing(6)
+                .into(),
+            ),
+            panel_card(
+                column![
+                    text("P2P Identity").size(14).color(Color::WHITE),
+                    text(
+                        self.p2p_fingerprint
+                            .as_deref()
+                            .unwrap_or("Не импортирована")
+                    )
+                    .size(13)
+                    .color(BramPalette::TEXT_MUTED),
+                ]
+                .spacing(6)
+                .into(),
+            ),
+            panel_card(
+                column![
+                    text("GPU / DXGI").size(14).color(Color::WHITE),
+                    text(self.gpu_adapter_summary.as_str())
+                        .size(13)
+                        .color(BramPalette::TEXT_MUTED),
+                ]
+                .spacing(6)
+                .into(),
+            ),
+        ]
+        .spacing(12);
+
+        column![hero, cards].spacing(16).into()
+    }
+
+    fn view_auth(&self) -> Element<'_, Message> {
+        panel_card(
+            column![
+                text("Вход в Bram").size(20).color(Color::WHITE),
+                styled_input("Email", &self.auth_email, Message::AuthEmailChanged),
+                styled_input("Пароль", &self.auth_password, Message::AuthPasswordChanged),
+                row![
+                    primary_button("Войти", Message::SubmitAuth),
+                    ghost_button("Ввести код MFA", false, Message::Navigate(AppRoute::Mfa)),
+                ]
+                .spacing(10),
+            ]
+            .spacing(12)
+            .into(),
+        )
+    }
+
+    fn view_mfa(&self) -> Element<'_, Message> {
+        panel_card(
+            column![
+                text("Двухфакторная аутентификация (TOTP)")
+                    .size(20)
+                    .color(Color::WHITE),
+                styled_input("6-значный код", &self.mfa_code, Message::MfaCodeChanged),
+                row![
+                    primary_button("Подтвердить", Message::SubmitMfa),
+                    ghost_button("Назад", false, Message::Navigate(AppRoute::Auth)),
+                ]
+                .spacing(10),
+            ]
+            .spacing(12)
+            .into(),
+        )
+    }
+
+    fn view_friends(&self, tab: FriendTab) -> Element<'_, Message> {
+        let tabs = row![
+            ghost_button(
+                "В сети",
+                tab == FriendTab::Online,
+                Message::Navigate(AppRoute::Friends(FriendTab::Online))
+            ),
+            ghost_button(
+                "Все",
+                tab == FriendTab::All,
+                Message::Navigate(AppRoute::Friends(FriendTab::All))
+            ),
+            ghost_button(
+                "Ожидающие",
+                tab == FriendTab::Pending,
+                Message::Navigate(AppRoute::Friends(FriendTab::Pending))
+            ),
+            ghost_button(
+                "Заблокированные",
+                tab == FriendTab::Blocked,
+                Message::Navigate(AppRoute::Friends(FriendTab::Blocked))
+            ),
+        ]
+        .spacing(6);
+
+        column![
+            text("Друзья").size(20).color(Color::WHITE),
+            tabs,
+            panel_card(
+                text("Список друзей загружается после авторизации в Supabase.")
+                    .size(13)
+                    .color(BramPalette::TEXT_MUTED)
+                    .into(),
+            ),
+        ]
+        .spacing(12)
+        .into()
+    }
+
+    fn view_chat(&self) -> Element<'_, Message> {
+        let mut msg_list = column![].spacing(10);
+        if self.messages.is_empty() {
+            msg_list = msg_list.push(
+                text("Сообщений пока нет. Подключитесь к Supabase для синхронизации канала.")
+                    .size(13)
+                    .color(BramPalette::TEXT_MUTED),
+            );
+        } else {
+            for m in &self.messages {
+                msg_list = msg_list.push(
+                    column![
+                        row![
+                            text(m.author.as_str())
+                                .size(14)
+                                .color(BramPalette::CARD_INK),
+                            text(m.timestamp.as_str())
+                                .size(11)
+                                .color(BramPalette::TEXT_MUTED),
+                        ]
+                        .spacing(8),
+                        text(m.content.as_str())
+                            .size(14)
+                            .color(BramPalette::TEXT_PRIMARY),
+                    ]
+                    .spacing(2),
+                );
+            }
+        }
+
+        let composer = row![
+            styled_input(
+                "Написать сообщение…",
+                &self.composer_text,
+                Message::ComposerChanged
+            ),
+            primary_button("Отправить", Message::SendMessage),
+        ]
+        .spacing(8);
+
+        column![
+            text("Чат канала").size(18).color(Color::WHITE),
+            scrollable(msg_list).height(Length::Fill),
+            composer,
+        ]
+        .spacing(12)
+        .height(Length::Fill)
+        .into()
+    }
+
+    fn view_voice(&self) -> Element<'_, Message> {
+        let controls = row![
+            ghost_button(
+                if self.muted {
+                    "Включить микрофон"
                 } else {
-                    BramPalette::BG_PANEL
-                })),
-                text_color: Color::WHITE,
+                    "Выкл. микрофон"
+                },
+                self.muted,
+                Message::ToggleMute
+            ),
+            ghost_button(
+                if self.deafened {
+                    "Включить звук"
+                } else {
+                    "Выкл. звук"
+                },
+                self.deafened,
+                Message::ToggleDeafen
+            ),
+            ghost_button(
+                if self.camera_on {
+                    "Камера: ВКЛ"
+                } else {
+                    "Камера: ВЫКЛ"
+                },
+                self.camera_on,
+                Message::ToggleCamera
+            ),
+            ghost_button(
+                if self.screen_sharing {
+                    "Экран: ВКЛ"
+                } else {
+                    "Демонстрация экрана"
+                },
+                self.screen_sharing,
+                Message::ToggleScreenShare
+            ),
+            danger_button("Отключиться", Message::Navigate(AppRoute::Overview)),
+        ]
+        .spacing(8);
+
+        column![
+            text("Голос, Видео и Демонстрация экрана")
+                .size(20)
+                .color(Color::WHITE),
+            panel_card(
+                column![
+                    text("Комната LiveKit: не подключена")
+                        .size(14)
+                        .color(BramPalette::TEXT_PRIMARY),
+                    text(format!("Адаптер DXGI: {}", self.gpu_adapter_summary))
+                        .size(13)
+                        .color(BramPalette::TEXT_MUTED),
+                ]
+                .spacing(6)
+                .into(),
+            ),
+            controls,
+        ]
+        .spacing(14)
+        .into()
+    }
+
+    fn view_settings(&self, tab: SettingsTab) -> Element<'_, Message> {
+        let tabs = row![
+            ghost_button(
+                "Аккаунт",
+                tab == SettingsTab::Account,
+                Message::Navigate(AppRoute::Settings(SettingsTab::Account))
+            ),
+            ghost_button(
+                "Внешний вид",
+                tab == SettingsTab::Appearance,
+                Message::Navigate(AppRoute::Settings(SettingsTab::Appearance))
+            ),
+            ghost_button(
+                "Голос и видео",
+                tab == SettingsTab::VoiceAndVideo,
+                Message::Navigate(AppRoute::Settings(SettingsTab::VoiceAndVideo))
+            ),
+            ghost_button(
+                "Сеть",
+                tab == SettingsTab::Network,
+                Message::Navigate(AppRoute::Settings(SettingsTab::Network))
+            ),
+            ghost_button(
+                "Безопасность",
+                tab == SettingsTab::Security,
+                Message::Navigate(AppRoute::Settings(SettingsTab::Security))
+            ),
+            ghost_button(
+                "Обновления",
+                tab == SettingsTab::Updates,
+                Message::Navigate(AppRoute::Settings(SettingsTab::Updates))
+            ),
+            ghost_button(
+                "Админ",
+                tab == SettingsTab::Admin,
+                Message::Navigate(AppRoute::Settings(SettingsTab::Admin))
+            ),
+        ]
+        .spacing(6);
+
+        let content: Element<'_, Message> = match tab {
+            SettingsTab::Appearance => panel_card(
+                column![
+                    ghost_button(
+                        if self.reduce_motion {
+                            "Уменьшение анимаций: ВКЛ"
+                        } else {
+                            "Уменьшение анимаций: ВЫКЛ"
+                        },
+                        self.reduce_motion,
+                        Message::ToggleReduceMotion,
+                    ),
+                    ghost_button(
+                        if self.glass_enabled {
+                            "Эффект стекла: ВКЛ"
+                        } else {
+                            "Эффект стекла: ВЫКЛ"
+                        },
+                        self.glass_enabled,
+                        Message::ToggleGlass,
+                    ),
+                ]
+                .spacing(8)
+                .into(),
+            ),
+            SettingsTab::VoiceAndVideo => panel_card(
+                column![
+                    ghost_button(
+                        if self.ptt_enabled {
+                            "Push-to-Talk: ВКЛ"
+                        } else {
+                            "Push-to-Talk: ВЫКЛ"
+                        },
+                        self.ptt_enabled,
+                        Message::TogglePtt,
+                    ),
+                    text(format!("GPU / DXGI: {}", self.gpu_adapter_summary))
+                        .size(13)
+                        .color(BramPalette::TEXT_MUTED),
+                ]
+                .spacing(8)
+                .into(),
+            ),
+            SettingsTab::Security => panel_card(
+                column![
+                    text("P2P Identity (Ed25519 + ML-DSA-65)")
+                        .size(15)
+                        .color(Color::WHITE),
+                    text(format!(
+                        "Fingerprint: {}",
+                        self.p2p_fingerprint.as_deref().unwrap_or("не задан")
+                    ))
+                    .size(13)
+                    .color(BramPalette::CARD_INK),
+                    text(format!("TOFU записей: {}", self.tofu_count))
+                        .size(13)
+                        .color(BramPalette::TEXT_MUTED),
+                ]
+                .spacing(6)
+                .into(),
+            ),
+            _ => panel_card(
+                text(format!("Раздел настроек: {tab:?}"))
+                    .size(14)
+                    .color(BramPalette::TEXT_PRIMARY)
+                    .into(),
+            ),
+        };
+
+        column![
+            text("Настройки").size(20).color(Color::WHITE),
+            tabs,
+            content
+        ]
+        .spacing(14)
+        .into()
+    }
+
+    fn view_member_list(&self) -> Element<'_, Message> {
+        let mut col = column![text("УЧАСТНИКИ").size(12).color(BramPalette::TEXT_MUTED)]
+            .spacing(8)
+            .padding(14);
+
+        if self.members.is_empty() {
+            col = col.push(
+                text("Нет активного сервера")
+                    .size(13)
+                    .color(BramPalette::TEXT_MUTED),
+            );
+        } else {
+            for m in &self.members {
+                let dot_color = match m.status {
+                    PresenceStatus::Online => BramPalette::STATUS_ONLINE,
+                    PresenceStatus::Idle => BramPalette::CARD_INK,
+                    PresenceStatus::Dnd => BramPalette::STATUS_DANGER,
+                    PresenceStatus::Offline => BramPalette::TEXT_MUTED,
+                };
+                col = col.push(
+                    row![
+                        text("●").size(12).color(dot_color),
+                        column![
+                            text(m.username.as_str())
+                                .size(13)
+                                .color(BramPalette::TEXT_PRIMARY),
+                            text(m.activity.as_deref().unwrap_or(m.role.as_str()))
+                                .size(11)
+                                .color(BramPalette::TEXT_MUTED),
+                        ]
+                        .spacing(1),
+                    ]
+                    .spacing(6),
+                );
+            }
+        }
+
+        container(scrollable(col).height(Length::Fill))
+            .width(220)
+            .height(Length::Fill)
+            .style(|_| container::Style {
+                background: Some(Background::Color(BramPalette::BG_PANEL)),
                 border: Border {
-                    radius: 6.0.into(),
+                    width: 1.0,
+                    color: BramPalette::BORDER_SUBTLE,
                     ..Default::default()
                 },
                 ..Default::default()
             })
-            .on_press(Message::Navigate(AppRoute::Settings(target)))
             .into()
-    }
-
-    fn view_member_list(&self) -> Element<'_, Message> {
-        container(
-            column![
-                text("УЧАСТНИКИ").size(12).color(BramPalette::TEXT_MUTED),
-                text("Нет активного сервера")
-                    .size(13)
-                    .color(BramPalette::TEXT_MUTED),
-            ]
-            .spacing(8)
-            .padding(14),
-        )
-        .width(220)
-        .height(Length::Fill)
-        .style(|_| container::Style {
-            background: Some(Background::Color(BramPalette::BG_PANEL)),
-            border: Border {
-                width: 1.0,
-                color: BramPalette::BORDER_SUBTLE,
-                ..Default::default()
-            },
-            ..Default::default()
-        })
-        .into()
     }
 }
 
@@ -474,13 +844,32 @@ mod tests {
     fn deafen_implies_mute_and_navigation_updates_route() {
         let mut app = BramApp::new();
         assert_eq!(app.route, AppRoute::Overview);
-        assert!(!app.muted && !app.deafened);
-
         app.update(Message::ToggleDeafen);
-        assert!(app.deafened);
-        assert!(app.muted);
-
+        assert!(app.deafened && app.muted);
         app.update(Message::Navigate(AppRoute::Settings(SettingsTab::Security)));
         assert_eq!(app.route, AppRoute::Settings(SettingsTab::Security));
+    }
+
+    #[test]
+    fn offline_send_and_auth_never_fake_success() {
+        let mut app = BramApp::new();
+        app.update(Message::ComposerChanged("hello".into()));
+        app.update(Message::SendMessage);
+        assert!(app.messages.is_empty());
+        assert!(app.status_banner.is_some());
+
+        app.update(Message::SubmitAuth);
+        assert!(app.status_banner.as_deref().unwrap().contains("email"));
+    }
+
+    #[test]
+    fn settings_toggles_update_state() {
+        let mut app = BramApp::new();
+        app.update(Message::ToggleReduceMotion);
+        app.update(Message::ToggleGlass);
+        app.update(Message::TogglePtt);
+        assert!(app.reduce_motion);
+        assert!(!app.glass_enabled);
+        assert!(app.ptt_enabled);
     }
 }

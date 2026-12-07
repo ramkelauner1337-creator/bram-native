@@ -10,5 +10,9 @@ path = "src/main.rs"
 
 [dependencies]
 bram-core = { path = "../bram-core" }
+bram-media = { path = "../bram-media" }
+bram-p2p = { path = "../bram-p2p" }
+bram-platform-windows = { path = "../bram-platform-windows" }
 bram-storage = { path = "../bram-storage" }
+bram-supabase = { path = "../bram-supabase" }
 bram-ui = { path = "../bram-ui" }

@@ -3,6 +3,10 @@ resolver = "2"
 members = [
     "crates/bram-core",
     "crates/bram-storage",
+    "crates/bram-supabase",
+    "crates/bram-p2p",
+    "crates/bram-media",
+    "crates/bram-platform-windows",
     "crates/bram-ui",
     "crates/bram-app",
 ]
@@ -15,17 +19,29 @@ exclude = [
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.92"
-license = "UNLICENSED"
 
 [workspace.dependencies]
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.145"
 uuid = { version = "1.18.1", features = ["v4"] }
+tokio = { version = "1.48.0", features = ["rt-multi-thread", "macros", "time", "net", "sync"] }
+reqwest = { version = "0.12.24", default-features = false, features = ["json", "rustls-tls"] }
 iced = { version = "0.14.0", features = ["tokio"] }
+ed25519-dalek = { version = "2.1.1", features = ["rand_core"] }
+fips204 = "0.5.0"
+aes-gcm = "0.10.3"
+sha2 = "0.10.9"
+rand = "0.8.5"
+base64 = "0.22.1"
+hex = "0.4.3"
+subtle = "2.6.1"
+zeroize = { version = "1.8.1", features = ["derive"] }
 windows-sys = { version = "0.61.2", features = [
     "Win32_Foundation",
     "Win32_Security_Cryptography",
     "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_LibraryLoader",
 ] }
 
 [profile.release]

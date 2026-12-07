@@ -1,0 +1,12 @@
+[package]
+name = "bram-platform-windows"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bram-core = { path = "../bram-core" }
+serde.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
