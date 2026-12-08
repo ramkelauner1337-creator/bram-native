@@ -1,6 +1,9 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
+};
 
-use bram_media::{CaptureConfig, EncoderBackend, LiveKitSignalHandle};
+use bram_media::{AudioEngine, CaptureConfig, EncoderBackend, LiveKitSignalHandle};
 use bram_p2p::{HybridIdentity, MigrationJournal, MigrationState};
 use bram_storage::SecureStore;
 use bram_supabase::{AuthSession, SupabaseAuthClient, SupabaseConfig, SupabaseRestClient};
@@ -8,7 +11,7 @@ use slint::{Model, ModelRc, VecModel};
 
 slint::include_modules!();
 
-const APP_VERSION: &str = "0.3.0";
+const APP_VERSION: &str = "0.3.1";
 
 #[derive(Default)]
 struct BackendState {
@@ -17,6 +20,7 @@ struct BackendState {
     update_download_url: Option<String>,
     all_threads: Vec<(String, String, String)>, // (id, name, preview)
     voice_handle: Option<LiveKitSignalHandle>,
+    audio_engine: Option<AudioEngine>,
 }
 
 fn parse_semver(v: &str) -> (u32, u32, u32) {
@@ -1116,9 +1120,19 @@ pub fn run() -> Result<(), slint::PlatformError> {
                     if let Some(w) = weak_cb.upgrade() {
                         match res {
                             Ok(handle) => {
+                                let muted = Arc::new(AtomicBool::new(w.get_muted()));
+                                let deafened = Arc::new(AtomicBool::new(w.get_deafened()));
+                                let audio_summary = match AudioEngine::start(muted, deafened) {
+                                    Ok(engine) => {
+                                        let s = engine.summary();
+                                        state_cb.lock().unwrap().audio_engine = Some(engine);
+                                        s
+                                    }
+                                    Err(e) => format!("Audio init: {e}"),
+                                };
                                 state_cb.lock().unwrap().voice_handle = Some(handle);
                                 w.set_status_banner(
-                                    "Подключено к LiveKit (Pure-Rust WSS, 0% idle CPU).".into(),
+                                    format!("LiveKit WSS • {audio_summary}").into(),
                                 );
                             }
                             Err(e) => {
@@ -1135,11 +1149,15 @@ pub fn run() -> Result<(), slint::PlatformError> {
         let weak = ui.as_weak();
         let state = Arc::clone(&state);
         ui.on_leave_voice(move || {
-            if let Some(mut handle) = state.lock().unwrap().voice_handle.take() {
+            let mut st = state.lock().unwrap();
+            if let Some(mut handle) = st.voice_handle.take() {
                 handle.disconnect();
             }
+            st.audio_engine = None;
+            drop(st);
             if let Some(w) = weak.upgrade() {
-                w.set_status_banner("Голосовое соединение закрыто.".into());
+                let _ = Ordering::Relaxed;
+                w.set_status_banner("Голосовое соединение и WASAPI-поток закрыты.".into());
             }
         });
     }

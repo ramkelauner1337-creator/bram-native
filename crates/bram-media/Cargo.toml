@@ -9,6 +9,7 @@ livekit-sdk = ["dep:livekit"]
 
 [dependencies]
 bram-core = { path = "../bram-core" }
+cpal = "0.15"
 futures-util.workspace = true
 livekit = { version = "0.13.0", optional = true }
 serde.workspace = true
