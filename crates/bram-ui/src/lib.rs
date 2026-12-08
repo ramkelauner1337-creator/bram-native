@@ -11,12 +11,14 @@ use slint::{Model, ModelRc, VecModel};
 
 slint::include_modules!();
 
-const APP_VERSION: &str = "0.3.1";
+const APP_VERSION: &str = "0.4.0";
 
 #[derive(Default)]
 struct BackendState {
     session: Option<AuthSession>,
+    my_user_id: Option<String>,
     active_channel_id: Option<String>,
+    active_dm_id: Option<String>,
     update_download_url: Option<String>,
     all_threads: Vec<(String, String, String)>, // (id, name, preview)
     voice_handle: Option<LiveKitSignalHandle>,
@@ -76,6 +78,27 @@ pub fn run() -> Result<(), slint::PlatformError> {
                 .fetch_servers(&saved.access_token)
                 .await
                 .unwrap_or_default();
+            let me_info = rest.fetch_me(&saved.access_token).await.ok();
+            let me_id = me_info
+                .as_ref()
+                .map(|(id, _)| id.clone())
+                .or_else(|| saved.user_id.clone())
+                .unwrap_or_default();
+            let me_name = me_info.map(|(_, n)| n);
+            let friends = if !me_id.is_empty() {
+                rest.fetch_friends(&saved.access_token, &me_id)
+                    .await
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            let dms = if !me_id.is_empty() {
+                rest.fetch_dms(&saved.access_token, &me_id)
+                    .await
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
             let mut first_ch_id: Option<String> = None;
             let mut first_ch_name = "общий".to_string();
             let mut channels_ui: Vec<InboxThread> = Vec::new();
@@ -107,6 +130,51 @@ pub fn run() -> Result<(), slint::PlatformError> {
             }
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(w) = weak_boot.upgrade() {
+                    if !me_id.is_empty() {
+                        state_boot.lock().unwrap().my_user_id = Some(me_id);
+                    }
+                    if let Some(name) = me_name {
+                        w.set_user_name(name.into());
+                    }
+                    let ui_friends: Vec<MonolithFriendItem> = friends
+                        .into_iter()
+                        .map(|f| {
+                            let ini: String = f
+                                .display_name
+                                .chars()
+                                .take(2)
+                                .collect::<String>()
+                                .to_uppercase();
+                            MonolithFriendItem {
+                                friendship_id: f.friendship_id.into(),
+                                peer_id: f.peer_id.into(),
+                                name: f.display_name.into(),
+                                initials: ini.into(),
+                                status: f.status.into(),
+                            }
+                        })
+                        .collect();
+                    w.set_friends(ModelRc::new(VecModel::from(ui_friends)));
+                    let ui_dms: Vec<InboxThread> = dms
+                        .into_iter()
+                        .map(|d| {
+                            let ini: String = d
+                                .display_name
+                                .chars()
+                                .take(2)
+                                .collect::<String>()
+                                .to_uppercase();
+                            InboxThread {
+                                id: d.dm_id.into(),
+                                name: d.display_name.into(),
+                                initials: ini.into(),
+                                preview: "Личный чат".into(),
+                                time: "DM".into(),
+                                online: true,
+                            }
+                        })
+                        .collect();
+                    w.set_dm_threads(ModelRc::new(VecModel::from(ui_dms)));
                     let ui_spaces: Vec<MonolithSpaceItem> = servers
                         .into_iter()
                         .map(|s| MonolithSpaceItem {
@@ -303,16 +371,22 @@ pub fn run() -> Result<(), slint::PlatformError> {
             if content.trim().is_empty() {
                 return;
             }
-            let (sess, ch_id) = {
+            let (sess, ch_id, dm_id) = {
                 let st = state.lock().unwrap();
-                (st.session.clone(), st.active_channel_id.clone())
+                (
+                    st.session.clone(),
+                    st.active_channel_id.clone(),
+                    st.active_dm_id.clone(),
+                )
             };
-            let (Some(sess), Some(ch_id)) = (sess, ch_id) else {
-                w.set_status_banner(
-                    "Отправка невозможна: войдите в аккаунт и выберите Space.".into(),
-                );
+            let Some(sess) = sess else {
+                w.set_status_banner("Сначала войдите в аккаунт.".into());
                 return;
             };
+            if ch_id.is_none() && dm_id.is_none() {
+                w.set_status_banner("Выберите канал или личный чат для отправки сообщения.".into());
+                return;
+            }
             let Ok(cfg) = SupabaseConfig::new(
                 w.get_supabase_url().to_string(),
                 w.get_supabase_key().to_string(),
@@ -326,8 +400,15 @@ pub fn run() -> Result<(), slint::PlatformError> {
             rt.spawn(async move {
                 let res = async {
                     let rest = SupabaseRestClient::new(cfg)?;
-                    rest.send_message(&sess.access_token, &ch_id, content.trim())
-                        .await
+                    if let Some(dm) = dm_id {
+                        rest.send_dm_message(&sess.access_token, &dm, content.trim())
+                            .await
+                    } else if let Some(ch) = ch_id {
+                        rest.send_message(&sess.access_token, &ch, content.trim())
+                            .await
+                    } else {
+                        Err(bram_core::CoreError::InvalidInput("No target"))
+                    }
                 }
                 .await;
 
@@ -461,7 +542,11 @@ pub fn run() -> Result<(), slint::PlatformError> {
             ) else {
                 return;
             };
-            state.lock().unwrap().active_channel_id = Some(tid.clone());
+            {
+                let mut st = state.lock().unwrap();
+                st.active_dm_id = None;
+                st.active_channel_id = Some(tid.clone());
+            }
             let weak_cb = weak.clone();
             rt.spawn(async move {
                 let res = async {
@@ -1159,6 +1244,347 @@ pub fn run() -> Result<(), slint::PlatformError> {
                 let _ = Ordering::Relaxed;
                 w.set_status_banner("Голосовое соединение и WASAPI-поток закрыты.".into());
             }
+        });
+    }
+
+    // Select DM conversation
+    {
+        let weak = ui.as_weak();
+        let rt = Arc::clone(&rt);
+        let state = Arc::clone(&state);
+        ui.on_select_dm(move |dm_id| {
+            let Some(w) = weak.upgrade() else { return };
+            let did = dm_id.to_string();
+            let dms = w.get_dm_threads();
+            for i in 0..dms.row_count() {
+                if let Some(d) = dms.row_data(i)
+                    && d.id.as_str() == did
+                {
+                    w.set_active_chat_title(d.name);
+                    break;
+                }
+            }
+            let Some(sess) = state.lock().unwrap().session.clone() else {
+                return;
+            };
+            let Ok(cfg) = SupabaseConfig::new(
+                w.get_supabase_url().to_string(),
+                w.get_supabase_key().to_string(),
+            ) else {
+                return;
+            };
+            {
+                let mut st = state.lock().unwrap();
+                st.active_channel_id = None;
+                st.active_dm_id = Some(did.clone());
+            }
+            let weak_cb = weak.clone();
+            rt.spawn(async move {
+                let res = async {
+                    let rest = SupabaseRestClient::new(cfg)?;
+                    rest.fetch_dm_messages(&sess.access_token, &did, 50).await
+                }
+                .await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(w) = weak_cb.upgrade()
+                        && let Ok(msgs) = res
+                    {
+                        let ui_msgs: Vec<MonolithMessage> = msgs
+                            .into_iter()
+                            .map(|m| {
+                                let initials: String =
+                                    m.author.chars().take(2).collect::<String>().to_uppercase();
+                                MonolithMessage {
+                                    author: m.author.into(),
+                                    initials: initials.into(),
+                                    timestamp: m.timestamp.into(),
+                                    content: m.content.into(),
+                                    outgoing: false,
+                                }
+                            })
+                            .collect();
+                        w.set_messages(ModelRc::new(VecModel::from(ui_msgs)));
+                    }
+                });
+            });
+        });
+    }
+
+    // Send Friend Request
+    {
+        let weak = ui.as_weak();
+        let rt = Arc::clone(&rt);
+        let state = Arc::clone(&state);
+        ui.on_send_friend_request(move || {
+            let Some(w) = weak.upgrade() else { return };
+            let uname = w.get_friend_username().to_string();
+            if uname.trim().is_empty() {
+                return;
+            }
+            let (sess, me_id) = {
+                let st = state.lock().unwrap();
+                (
+                    st.session.clone(),
+                    st.my_user_id.clone().unwrap_or_default(),
+                )
+            };
+            let Some(sess) = sess else { return };
+            let Ok(cfg) = SupabaseConfig::new(
+                w.get_supabase_url().to_string(),
+                w.get_supabase_key().to_string(),
+            ) else {
+                return;
+            };
+            w.set_friend_username("".into());
+            let weak_cb = weak.clone();
+            rt.spawn(async move {
+                let res = async {
+                    let rest = SupabaseRestClient::new(cfg)?;
+                    rest.send_friend_request(&sess.access_token, &uname).await?;
+                    rest.fetch_friends(&sess.access_token, &me_id).await
+                }
+                .await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(w) = weak_cb.upgrade() {
+                        match res {
+                            Ok(friends) => {
+                                let ui_friends: Vec<MonolithFriendItem> = friends
+                                    .into_iter()
+                                    .map(|f| {
+                                        let ini: String = f
+                                            .display_name
+                                            .chars()
+                                            .take(2)
+                                            .collect::<String>()
+                                            .to_uppercase();
+                                        MonolithFriendItem {
+                                            friendship_id: f.friendship_id.into(),
+                                            peer_id: f.peer_id.into(),
+                                            name: f.display_name.into(),
+                                            initials: ini.into(),
+                                            status: f.status.into(),
+                                        }
+                                    })
+                                    .collect();
+                                w.set_friends(ModelRc::new(VecModel::from(ui_friends)));
+                                w.set_status_banner("Заявка в друзья отправлена!".into());
+                            }
+                            Err(e) => w.set_status_banner(format!("Ошибка заявки: {e}").into()),
+                        }
+                    }
+                });
+            });
+        });
+    }
+
+    // Accept / Decline Friend Request
+    {
+        let weak = ui.as_weak();
+        let rt = Arc::clone(&rt);
+        let state = Arc::clone(&state);
+        ui.on_accept_friend(move |fid| {
+            let Some(w) = weak.upgrade() else { return };
+            let (sess, me_id) = {
+                let st = state.lock().unwrap();
+                (
+                    st.session.clone(),
+                    st.my_user_id.clone().unwrap_or_default(),
+                )
+            };
+            let Some(sess) = sess else { return };
+            let Ok(cfg) = SupabaseConfig::new(
+                w.get_supabase_url().to_string(),
+                w.get_supabase_key().to_string(),
+            ) else {
+                return;
+            };
+            let fid = fid.to_string();
+            let weak_cb = weak.clone();
+            rt.spawn(async move {
+                let res = async {
+                    let rest = SupabaseRestClient::new(cfg)?;
+                    rest.respond_friend_request(&sess.access_token, &fid, true)
+                        .await?;
+                    rest.fetch_friends(&sess.access_token, &me_id).await
+                }
+                .await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(w) = weak_cb.upgrade()
+                        && let Ok(friends) = res
+                    {
+                        let ui_friends: Vec<MonolithFriendItem> = friends
+                            .into_iter()
+                            .map(|f| {
+                                let ini: String = f
+                                    .display_name
+                                    .chars()
+                                    .take(2)
+                                    .collect::<String>()
+                                    .to_uppercase();
+                                MonolithFriendItem {
+                                    friendship_id: f.friendship_id.into(),
+                                    peer_id: f.peer_id.into(),
+                                    name: f.display_name.into(),
+                                    initials: ini.into(),
+                                    status: f.status.into(),
+                                }
+                            })
+                            .collect();
+                        w.set_friends(ModelRc::new(VecModel::from(ui_friends)));
+                        w.set_status_banner("Заявка принята!".into());
+                    }
+                });
+            });
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let rt = Arc::clone(&rt);
+        let state = Arc::clone(&state);
+        ui.on_decline_friend(move |fid| {
+            let Some(w) = weak.upgrade() else { return };
+            let (sess, me_id) = {
+                let st = state.lock().unwrap();
+                (
+                    st.session.clone(),
+                    st.my_user_id.clone().unwrap_or_default(),
+                )
+            };
+            let Some(sess) = sess else { return };
+            let Ok(cfg) = SupabaseConfig::new(
+                w.get_supabase_url().to_string(),
+                w.get_supabase_key().to_string(),
+            ) else {
+                return;
+            };
+            let fid = fid.to_string();
+            let weak_cb = weak.clone();
+            rt.spawn(async move {
+                let res = async {
+                    let rest = SupabaseRestClient::new(cfg)?;
+                    rest.respond_friend_request(&sess.access_token, &fid, false)
+                        .await?;
+                    rest.fetch_friends(&sess.access_token, &me_id).await
+                }
+                .await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(w) = weak_cb.upgrade()
+                        && let Ok(friends) = res
+                    {
+                        let ui_friends: Vec<MonolithFriendItem> = friends
+                            .into_iter()
+                            .map(|f| {
+                                let ini: String = f
+                                    .display_name
+                                    .chars()
+                                    .take(2)
+                                    .collect::<String>()
+                                    .to_uppercase();
+                                MonolithFriendItem {
+                                    friendship_id: f.friendship_id.into(),
+                                    peer_id: f.peer_id.into(),
+                                    name: f.display_name.into(),
+                                    initials: ini.into(),
+                                    status: f.status.into(),
+                                }
+                            })
+                            .collect();
+                        w.set_friends(ModelRc::new(VecModel::from(ui_friends)));
+                    }
+                });
+            });
+        });
+    }
+
+    // Open DM with a friend
+    {
+        let weak = ui.as_weak();
+        let rt = Arc::clone(&rt);
+        let state = Arc::clone(&state);
+        ui.on_open_friend_dm(move |peer_id| {
+            let Some(w) = weak.upgrade() else { return };
+            let (sess, me_id) = {
+                let st = state.lock().unwrap();
+                (
+                    st.session.clone(),
+                    st.my_user_id.clone().unwrap_or_default(),
+                )
+            };
+            let Some(sess) = sess else { return };
+            let Ok(cfg) = SupabaseConfig::new(
+                w.get_supabase_url().to_string(),
+                w.get_supabase_key().to_string(),
+            ) else {
+                return;
+            };
+            let pid = peer_id.to_string();
+            let weak_cb = weak.clone();
+            let state_cb = Arc::clone(&state);
+            rt.spawn(async move {
+                let res = async {
+                    let rest = SupabaseRestClient::new(cfg)?;
+                    let dm_id = rest.open_dm(&sess.access_token, &pid).await?;
+                    let dms = rest.fetch_dms(&sess.access_token, &me_id).await?;
+                    let msgs = rest
+                        .fetch_dm_messages(&sess.access_token, &dm_id, 50)
+                        .await?;
+                    Ok::<_, bram_core::CoreError>((dm_id, dms, msgs))
+                }
+                .await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(w) = weak_cb.upgrade()
+                        && let Ok((dm_id, dms, msgs)) = res
+                    {
+                        {
+                            let mut st = state_cb.lock().unwrap();
+                            st.active_channel_id = None;
+                            st.active_dm_id = Some(dm_id.clone());
+                        }
+                        let mut title = "Личный чат".to_string();
+                        let ui_dms: Vec<InboxThread> = dms
+                            .into_iter()
+                            .map(|d| {
+                                if d.dm_id == dm_id {
+                                    title = d.display_name.clone();
+                                }
+                                let ini: String = d
+                                    .display_name
+                                    .chars()
+                                    .take(2)
+                                    .collect::<String>()
+                                    .to_uppercase();
+                                InboxThread {
+                                    id: d.dm_id.into(),
+                                    name: d.display_name.into(),
+                                    initials: ini.into(),
+                                    preview: "Личный чат".into(),
+                                    time: "DM".into(),
+                                    online: true,
+                                }
+                            })
+                            .collect();
+                        w.set_dm_threads(ModelRc::new(VecModel::from(ui_dms)));
+                        w.set_active_chat_title(title.into());
+                        w.set_inbox_tab(1);
+                        let ui_msgs: Vec<MonolithMessage> = msgs
+                            .into_iter()
+                            .map(|m| {
+                                let initials: String =
+                                    m.author.chars().take(2).collect::<String>().to_uppercase();
+                                MonolithMessage {
+                                    author: m.author.into(),
+                                    initials: initials.into(),
+                                    timestamp: m.timestamp.into(),
+                                    content: m.content.into(),
+                                    outgoing: false,
+                                }
+                            })
+                            .collect();
+                        w.set_messages(ModelRc::new(VecModel::from(ui_msgs)));
+                    }
+                });
+            });
         });
     }
 

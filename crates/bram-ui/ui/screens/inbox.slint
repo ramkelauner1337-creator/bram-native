@@ -14,36 +14,96 @@ export struct InboxThread {
     online: bool,
 }
 
+export struct MonolithFriendItem {
+    friendship-id: string,
+    peer-id: string,
+    name: string,
+    initials: string,
+    status: string, // "accepted" | "incoming" | "outgoing"
+}
+
+component InboxTabPill inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked;
+
+    horizontal-stretch: 1;
+    height: 30px;
+    border-radius: 15px;
+    background: active ? MonolithColors.violet : (ta.has-hover ? MonolithColors.elevated-hover : transparent);
+    animate background { duration: 150ms; easing: ease-out; }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    Text {
+        text: root.label;
+        color: active ? #ffffff : (ta.has-hover ? MonolithColors.text-primary : MonolithColors.text-secondary);
+        font-size: 11.5px;
+        font-weight: active ? 700 : 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
 export component InboxPanel inherits VerticalLayout {
     in property <[InboxThread]> threads: [];
+    in property <[InboxThread]> dm-threads: [];
+    in property <[MonolithFriendItem]> friends: [];
+    in-out property <int> inbox-tab: 0; // 0=Каналы, 1=Личные, 2=Друзья
     in-out property <string> active-thread-id: "general";
     in-out property <string> search-query: "";
+    in-out property <string> friend-username: "";
     in property <string> user-name: "RAMKELAUNER";
     in property <bool> is-authenticated: false;
+
     callback select-thread(string);
+    callback select-dm(string);
+    callback send-friend-request();
+    callback accept-friend(string);
+    callback decline-friend(string);
+    callback open-friend-dm(string);
     callback search-changed(string);
     callback open-settings;
     callback new-chat;
 
-    width: 300px;
+    width: 312px;
     spacing: 12px;
 
-    // Floating Inbox Island (Reference 1)
     MonolithIsland {
         vertical-stretch: 1;
 
         VerticalLayout {
             padding: 14px;
-            spacing: 12px;
+            spacing: 10px;
 
-            // Custom Pill Search + Vector Add Button
-            HorizontalLayout {
+            // Compact 3-tab switcher: Каналы / Личные / Друзья
+            Rectangle {
+                height: 36px;
+                border-radius: 18px;
+                background: MonolithColors.elevated;
+                border-width: 1px;
+                border-color: MonolithColors.border;
+
+                HorizontalLayout {
+                    padding: 3px;
+                    spacing: 4px;
+                    InboxTabPill { label: "Каналы"; active: root.inbox-tab == 0; clicked => { root.inbox-tab = 0; } }
+                    InboxTabPill { label: "Личные"; active: root.inbox-tab == 1; clicked => { root.inbox-tab = 1; } }
+                    InboxTabPill { label: "Друзья"; active: root.inbox-tab == 2; clicked => { root.inbox-tab = 2; } }
+                }
+            }
+
+            // Search bar (for Каналы / Личные) or Add Friend bar (for Друзья)
+            if root.inbox-tab != 2 : HorizontalLayout {
                 spacing: 8px;
 
                 Rectangle {
                     horizontal-stretch: 1;
-                    height: 38px;
-                    border-radius: 19px;
+                    height: 36px;
+                    border-radius: 18px;
                     background: MonolithColors.elevated;
                     border-width: 1px;
                     border-color: search-input.has-focus ? MonolithColors.violet : MonolithColors.border;
@@ -61,9 +121,9 @@ export component InboxPanel inherits VerticalLayout {
 
                             if root.search-query == "" : Text {
                                 x: 0px; width: 100%; height: 100%;
-                                text: "Поиск диалогов…";
+                                text: "Поиск…";
                                 color: MonolithColors.text-muted;
-                                font-size: 13px;
+                                font-size: 12.5px;
                                 vertical-alignment: center;
                             }
 
@@ -71,7 +131,7 @@ export component InboxPanel inherits VerticalLayout {
                                 x: 0px; width: 100%; height: 100%;
                                 text <=> root.search-query;
                                 color: MonolithColors.text-primary;
-                                font-size: 13px;
+                                font-size: 12.5px;
                                 vertical-alignment: center;
                                 single-line: true;
                                 edited => { root.search-changed(self.text); }
@@ -82,7 +142,7 @@ export component InboxPanel inherits VerticalLayout {
                             alignment: center;
                             MonolithIcon {
                                 name: "search";
-                                size: 15px;
+                                size: 14px;
                                 icon-color: search-input.has-focus ? MonolithColors.violet-active : MonolithColors.text-muted;
                             }
                         }
@@ -90,29 +150,80 @@ export component InboxPanel inherits VerticalLayout {
                 }
 
                 Rectangle {
-                    width: 38px; height: 38px; border-radius: 19px;
+                    width: 36px; height: 36px; border-radius: 18px;
                     background: add-ta.pressed ? MonolithColors.violet-active : (add-ta.has-hover ? MonolithColors.elevated-hover : MonolithColors.elevated);
                     border-width: 1px;
                     border-color: add-ta.has-hover ? MonolithColors.violet-border : MonolithColors.border;
                     animate background, border-color { duration: 160ms; easing: ease-out; }
                     add-ta := TouchArea { mouse-cursor: pointer; clicked => { root.new-chat(); } }
                     MonolithIcon {
-                        x: 11px; y: 11px; size: 16px;
+                        x: 10px; y: 10px; size: 16px;
                         name: "plus";
                         icon-color: add-ta.has-hover ? #ffffff : MonolithColors.text-secondary;
                     }
                 }
             }
 
-            ScrollView {
+            if root.inbox-tab == 2 : HorizontalLayout {
+                spacing: 8px;
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 36px;
+                    border-radius: 18px;
+                    background: MonolithColors.elevated;
+                    border-width: 1px;
+                    border-color: fr-input.has-focus ? MonolithColors.violet : MonolithColors.border;
+                    animate border-color { duration: 180ms; easing: ease-out; }
+
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 12px;
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            background: transparent;
+                            clip: true;
+
+                            if root.friend-username == "" : Text {
+                                x: 0px; width: 100%; height: 100%;
+                                text: "@username друга…";
+                                color: MonolithColors.text-muted;
+                                font-size: 12.5px;
+                                vertical-alignment: center;
+                            }
+
+                            fr-input := TextInput {
+                                x: 0px; width: 100%; height: 100%;
+                                text <=> root.friend-username;
+                                color: MonolithColors.text-primary;
+                                font-size: 12.5px;
+                                vertical-alignment: center;
+                                single-line: true;
+                                accepted => { root.send-friend-request(); }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    width: 36px; height: 36px; border-radius: 18px;
+                    background: fr-add-ta.pressed ? MonolithColors.violet-active : (fr-add-ta.has-hover ? MonolithColors.violet-hover : MonolithColors.violet);
+                    animate background { duration: 160ms; }
+                    fr-add-ta := TouchArea { mouse-cursor: pointer; clicked => { root.send-friend-request(); } }
+                    MonolithIcon { x: 10px; y: 10px; size: 16px; name: "plus"; icon-color: #ffffff; }
+                }
+            }
+
+            // Tab 0: Channels
+            if root.inbox-tab == 0 : ScrollView {
                 vertical-stretch: 1;
                 VerticalLayout {
                     spacing: 6px;
                     alignment: start;
 
                     for t in root.threads : Rectangle {
-                        height: 60px;
-                        border-radius: 30px;
+                        height: 58px;
+                        border-radius: 29px;
                         background: root.active-thread-id == t.id ? #221E33 : (ta.has-hover ? MonolithColors.elevated : transparent);
                         border-width: root.active-thread-id == t.id ? 1px : 0px;
                         border-color: MonolithColors.violet-border;
@@ -134,7 +245,7 @@ export component InboxPanel inherits VerticalLayout {
                             VerticalLayout {
                                 alignment: center;
                                 Rectangle {
-                                    width: 42px; height: 42px; border-radius: 21px;
+                                    width: 40px; height: 40px; border-radius: 20px;
                                     background: root.active-thread-id == t.id ? @linear-gradient(135deg, #9B75F8 0%, #6D28D9 100%) : MonolithColors.elevated;
                                     border-width: 1px; border-color: root.active-thread-id == t.id ? MonolithColors.violet-active : MonolithColors.border;
                                     Text { text: t.initials; color: #ffffff; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
@@ -145,27 +256,153 @@ export component InboxPanel inherits VerticalLayout {
                                 horizontal-stretch: 1;
                                 alignment: center;
                                 spacing: 2px;
-                                Text { text: t.name; color: MonolithColors.text-primary; font-size: 14px; font-weight: 600; }
-                                Text { text: t.time + "  " + t.preview; color: MonolithColors.text-secondary; font-size: 12px; overflow: elide; }
+                                Text { text: t.name; color: MonolithColors.text-primary; font-size: 13.5px; font-weight: 600; }
+                                Text { text: t.time + "  " + t.preview; color: MonolithColors.text-secondary; font-size: 11.5px; overflow: elide; }
                             }
                         }
                     }
+                }
+            }
 
-                    if !root.is-authenticated : Rectangle {
-                        height: 76px;
-                        border-radius: 16px;
-                        background: #171424;
+            // Tab 1: Direct Messages
+            if root.inbox-tab == 1 : ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    spacing: 6px;
+                    alignment: start;
+
+                    if root.dm-threads.length == 0 : Text {
+                        text: "Нет личных переписок. Откройте вкладку «Друзья», чтобы написать другу.";
+                        color: MonolithColors.text-muted;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+
+                    for d in root.dm-threads : Rectangle {
+                        height: 58px;
+                        border-radius: 29px;
+                        background: root.active-thread-id == d.id ? #221E33 : (dm-ta.has-hover ? MonolithColors.elevated : transparent);
+                        border-width: root.active-thread-id == d.id ? 1px : 0px;
+                        border-color: MonolithColors.violet-border;
+                        animate background, border-color { duration: MonolithMotion.fast; easing: ease-out; }
+
+                        dm-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.active-thread-id = d.id;
+                                root.select-dm(d.id);
+                            }
+                        }
+
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 14px;
+                            spacing: 12px;
+
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 40px; height: 40px; border-radius: 20px;
+                                    background: @linear-gradient(135deg, #38BDF8 0%, #6366F1 100%);
+                                    Text { text: d.initials; color: #ffffff; font-size: 13px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                }
+                            }
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 2px;
+                                Text { text: d.name; color: MonolithColors.text-primary; font-size: 13.5px; font-weight: 600; }
+                                Text { text: "Личный чат"; color: MonolithColors.text-secondary; font-size: 11.5px; }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Tab 2: Friends & Requests
+            if root.inbox-tab == 2 : ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    spacing: 6px;
+                    alignment: start;
+
+                    if root.friends.length == 0 : Text {
+                        text: "Список друзей пуст. Введите @username сверху, чтобы отправить заявку.";
+                        color: MonolithColors.text-muted;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+
+                    for f in root.friends : Rectangle {
+                        height: 60px;
+                        border-radius: 18px;
+                        background: MonolithColors.elevated;
                         border-width: 1px;
                         border-color: MonolithColors.border;
 
-                        login-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-settings(); } }
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 10px;
+                            alignment: space-between;
 
-                        VerticalLayout {
-                            padding: 12px;
-                            spacing: 4px;
-                            alignment: center;
-                            Text { text: "Подключить Supabase"; color: MonolithColors.violet-active; font-size: 13px; font-weight: 700; }
-                            Text { text: "Войдите, чтобы загрузить серверы и чаты"; color: MonolithColors.text-secondary; font-size: 11px; wrap: word-wrap; }
+                            HorizontalLayout {
+                                spacing: 10px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 36px; height: 36px; border-radius: 18px;
+                                        background: MonolithColors.violet;
+                                        Text { text: f.initials; color: #ffffff; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 1px;
+                                    Text { text: f.name; color: MonolithColors.text-primary; font-size: 13px; font-weight: 600; }
+                                    Text {
+                                        text: f.status == "accepted" ? "В друзьях" : (f.status == "incoming" ? "Входящая заявка" : "Заявка отправлена");
+                                        color: f.status == "incoming" ? MonolithColors.violet-active : MonolithColors.text-muted;
+                                        font-size: 11px;
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: center;
+
+                                if f.status == "accepted" : Rectangle {
+                                    height: 28px; border-radius: 14px;
+                                    background: msg-ta.has-hover ? MonolithColors.violet-hover : MonolithColors.violet;
+                                    msg-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-friend-dm(f.peer-id); } }
+                                    HorizontalLayout {
+                                        padding-left: 10px; padding-right: 10px;
+                                        Text { text: "Чат"; color: #ffffff; font-size: 11.5px; font-weight: 700; vertical-alignment: center; }
+                                    }
+                                }
+
+                                if f.status == "incoming" : Rectangle {
+                                    height: 28px; border-radius: 14px;
+                                    background: acc-ta.has-hover ? MonolithColors.violet-hover : MonolithColors.violet;
+                                    acc-ta := TouchArea { mouse-cursor: pointer; clicked => { root.accept-friend(f.friendship-id); } }
+                                    HorizontalLayout {
+                                        padding-left: 10px; padding-right: 10px;
+                                        Text { text: "✓"; color: #ffffff; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                                    }
+                                }
+
+                                if f.status == "incoming" : Rectangle {
+                                    height: 28px; border-radius: 14px;
+                                    background: dec-ta.has-hover ? MonolithColors.danger : MonolithColors.elevated-hover;
+                                    dec-ta := TouchArea { mouse-cursor: pointer; clicked => { root.decline-friend(f.friendship-id); } }
+                                    HorizontalLayout {
+                                        padding-left: 10px; padding-right: 10px;
+                                        Text { text: "×"; color: #ffffff; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -173,7 +410,7 @@ export component InboxPanel inherits VerticalLayout {
         }
     }
 
-    // Separate Floating User Identity Island (Reference 1)
+    // Separate Floating User Identity Island
     MonolithIsland {
         height: 68px;
 

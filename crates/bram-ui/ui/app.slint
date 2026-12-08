@@ -2,7 +2,7 @@ import { MonolithColors } from "theme/colors.slint";
 import { GlobalRail } from "components/navigation/global_rail.slint";
 import { NoticeBar } from "components/dialogs/notice_bar.slint";
 import { MonolithMessage } from "components/messages/message_bubble.slint";
-import { InboxPanel, InboxThread } from "screens/inbox.slint";
+import { InboxPanel, InboxThread, MonolithFriendItem } from "screens/inbox.slint";
 import { ChatScreen } from "screens/chat.slint";
 import { SpacesScreen, MonolithSpaceItem } from "screens/spaces.slint";
 import { CallsScreen } from "screens/calls.slint";
@@ -10,7 +10,7 @@ import { ProfileScreen } from "screens/profile.slint";
 import { SettingsScreen } from "screens/settings.slint";
 import { AuthScreen } from "screens/auth.slint";
 
-export { InboxThread, MonolithMessage, MonolithSpaceItem }
+export { InboxThread, MonolithFriendItem, MonolithMessage, MonolithSpaceItem }
 
 export component BramWindow inherits Window {
     title: "Bram — MONOLITH";
@@ -46,6 +46,8 @@ export component BramWindow inherits Window {
 
     in-out property <string> invite-code: "";
     in-out property <string> new-space-name: "";
+    in-out property <string> friend-username: "";
+    in-out property <int> inbox-tab: 0;
     in-out property <string> composer-text: "";
     in-out property <string> active-chat-title: "общий";
     in-out property <string> p2p-fingerprint: "не задана";
@@ -55,6 +57,8 @@ export component BramWindow inherits Window {
     in property <[InboxThread]> threads: [
         { id: "general", name: "общий", initials: "#", preview: "Добро пожаловать в MONOLITH", time: "сейчас", online: true },
     ];
+    in property <[InboxThread]> dm-threads: [];
+    in property <[MonolithFriendItem]> friends: [];
     in property <[MonolithSpaceItem]> spaces: [];
     in property <[MonolithMessage]> messages: [];
 
@@ -68,6 +72,11 @@ export component BramWindow inherits Window {
     callback create-space();
     callback save-profile();
     callback select-thread(string);
+    callback select-dm(string);
+    callback send-friend-request();
+    callback accept-friend(string);
+    callback decline-friend(string);
+    callback open-friend-dm(string);
     callback search-changed(string);
     callback attach-file();
     callback join-voice();
@@ -124,9 +133,18 @@ export component BramWindow inherits Window {
 
                         InboxPanel {
                             threads: root.threads;
+                            dm-threads: root.dm-threads;
+                            friends: root.friends;
+                            inbox-tab <=> root.inbox-tab;
+                            friend-username <=> root.friend-username;
                             user-name: root.user-name;
                             is-authenticated: root.is-authenticated;
                             select-thread(id) => { root.select-thread(id); }
+                            select-dm(id) => { root.select-dm(id); }
+                            send-friend-request => { root.send-friend-request(); }
+                            accept-friend(id) => { root.accept-friend(id); }
+                            decline-friend(id) => { root.decline-friend(id); }
+                            open-friend-dm(uid) => { root.open-friend-dm(uid); }
                             search-changed(q) => { root.search-changed(q); }
                             open-settings => { root.route = 4; }
                             new-chat => { root.route = 1; }
