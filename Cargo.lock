@@ -662,9 +662,12 @@ dependencies = [
 name = "bram-media"
 version = "0.1.0"
 dependencies = [
+ "bram-core",
+ "futures-util",
  "livekit",
  "serde",
  "tokio",
+ "tokio-tungstenite 0.26.2",
  "windows-sys 0.61.2",
 ]
 

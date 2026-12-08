@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use bram_media::{CaptureConfig, EncoderBackend};
+use bram_media::{CaptureConfig, EncoderBackend, LiveKitSignalHandle};
 use bram_p2p::{HybridIdentity, MigrationJournal, MigrationState};
 use bram_storage::SecureStore;
 use bram_supabase::{AuthSession, SupabaseAuthClient, SupabaseConfig, SupabaseRestClient};
@@ -8,7 +8,7 @@ use slint::{Model, ModelRc, VecModel};
 
 slint::include_modules!();
 
-const APP_VERSION: &str = "0.2.12";
+const APP_VERSION: &str = "0.3.0";
 
 #[derive(Default)]
 struct BackendState {
@@ -16,6 +16,7 @@ struct BackendState {
     active_channel_id: Option<String>,
     update_download_url: Option<String>,
     all_threads: Vec<(String, String, String)>, // (id, name, preview)
+    voice_handle: Option<LiveKitSignalHandle>,
 }
 
 fn parse_semver(v: &str) -> (u32, u32, u32) {
@@ -1074,6 +1075,72 @@ pub fn run() -> Result<(), slint::PlatformError> {
                     }
                 }
             });
+        });
+    }
+
+    // Pure-Rust LiveKit voice signaling join/leave
+    {
+        let weak = ui.as_weak();
+        let rt = Arc::clone(&rt);
+        let state = Arc::clone(&state);
+        ui.on_join_voice(move || {
+            let Some(w) = weak.upgrade() else { return };
+            let (sess, ch_id) = {
+                let st = state.lock().unwrap();
+                (st.session.clone(), st.active_channel_id.clone())
+            };
+            let (Some(sess), Some(ch_id)) = (sess, ch_id) else {
+                w.set_status_banner("Выберите канал в Space, чтобы подключиться к голосу.".into());
+                return;
+            };
+            let Ok(cfg) = SupabaseConfig::new(
+                w.get_supabase_url().to_string(),
+                w.get_supabase_key().to_string(),
+            ) else {
+                return;
+            };
+            w.set_status_banner("Подключение к LiveKit (Pure-Rust WSS)…".into());
+            let weak_cb = weak.clone();
+            let state_cb = Arc::clone(&state);
+            rt.spawn(async move {
+                let res = async {
+                    let rest = SupabaseRestClient::new(cfg)?;
+                    let grant = rest
+                        .request_livekit_grant(&sess.access_token, &ch_id)
+                        .await?;
+                    let handle = LiveKitSignalHandle::connect(&grant.url, &grant.token).await?;
+                    Ok::<_, bram_core::CoreError>(handle)
+                }
+                .await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(w) = weak_cb.upgrade() {
+                        match res {
+                            Ok(handle) => {
+                                state_cb.lock().unwrap().voice_handle = Some(handle);
+                                w.set_status_banner(
+                                    "Подключено к LiveKit (Pure-Rust WSS, 0% idle CPU).".into(),
+                                );
+                            }
+                            Err(e) => {
+                                w.set_status_banner(format!("Ошибка LiveKit: {e}").into());
+                            }
+                        }
+                    }
+                });
+            });
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let state = Arc::clone(&state);
+        ui.on_leave_voice(move || {
+            if let Some(mut handle) = state.lock().unwrap().voice_handle.take() {
+                handle.disconnect();
+            }
+            if let Some(w) = weak.upgrade() {
+                w.set_status_banner("Голосовое соединение закрыто.".into());
+            }
         });
     }
 

@@ -7,6 +7,14 @@ use serde_json::{Value, json};
 
 use crate::SupabaseConfig;
 
+#[derive(Debug, Clone, Deserialize)]
+pub struct LiveKitGrant {
+    pub url: String,
+    pub token: String,
+    #[serde(default)]
+    pub can_speak: bool,
+}
+
 #[derive(Debug, Deserialize)]
 struct ServerRow {
     id: String,
@@ -169,6 +177,41 @@ impl SupabaseRestClient {
             )));
         }
         Ok(())
+    }
+
+    pub async fn request_livekit_grant(
+        &self,
+        access_token: &str,
+        channel_id: &str,
+    ) -> Result<LiveKitGrant, CoreError> {
+        let url = self.config.functions_url("livekit-token");
+        let resp = self
+            .http
+            .post(url)
+            .header("apikey", &self.config.anon_key)
+            .bearer_auth(access_token)
+            .json(&json!({ "channel_id": channel_id }))
+            .send()
+            .await
+            .map_err(|e| CoreError::Network(format!("livekit-token failed: {e}")))?;
+
+        if !resp.status().is_success() {
+            return Err(CoreError::Network(format!(
+                "livekit-token returned HTTP {}",
+                resp.status().as_u16()
+            )));
+        }
+
+        let grant: LiveKitGrant = resp
+            .json()
+            .await
+            .map_err(|e| CoreError::Network(format!("livekit-token JSON failed: {e}")))?;
+        if !grant.url.starts_with("wss://") || grant.token.is_empty() {
+            return Err(CoreError::Network(
+                "Сервер LiveKit не вернул защищённый wss:// адрес или токен".into(),
+            ));
+        }
+        Ok(grant)
     }
 
     pub async fn fetch_channels(

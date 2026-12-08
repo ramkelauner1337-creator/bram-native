@@ -70,6 +70,8 @@ export component BramWindow inherits Window {
     callback select-thread(string);
     callback search-changed(string);
     callback attach-file();
+    callback join-voice();
+    callback leave-voice();
     callback generate-p2p-identity();
     callback dismiss-banner();
     callback install-update();
@@ -136,7 +138,10 @@ export component BramWindow inherits Window {
                             messages: root.messages;
                             composer-text <=> root.composer-text;
                             send-message => { root.send-message(); }
-                            start-voice => { root.route = 2; }
+                            start-voice => {
+                                root.route = 2;
+                                root.join-voice();
+                            }
                             attach-file => { root.attach-file(); }
                         }
                     }
@@ -179,7 +184,10 @@ export component BramWindow inherits Window {
                         deafened <=> root.deafened;
                         camera-on <=> root.camera-on;
                         screen-sharing <=> root.screen-sharing;
-                        hangup => { root.route = 0; }
+                        hangup => {
+                            root.leave-voice();
+                            root.route = 0;
+                        }
                         open-settings => {
                             root.route = 4;
                             root.settings-tab = 1;

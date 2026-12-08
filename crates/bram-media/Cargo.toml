@@ -8,9 +8,12 @@ rust-version.workspace = true
 livekit-sdk = ["dep:livekit"]
 
 [dependencies]
+bram-core = { path = "../bram-core" }
+futures-util.workspace = true
 livekit = { version = "0.13.0", optional = true }
 serde.workspace = true
 tokio.workspace = true
+tokio-tungstenite.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
