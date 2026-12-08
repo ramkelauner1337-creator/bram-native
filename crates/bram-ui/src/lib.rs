@@ -8,7 +8,7 @@ use slint::{Model, ModelRc, VecModel};
 
 slint::include_modules!();
 
-const APP_VERSION: &str = "0.2.7";
+const APP_VERSION: &str = "0.2.8";
 
 #[derive(Default)]
 struct BackendState {
@@ -39,8 +39,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
         ui.set_supabase_url(cfg.url.into());
         ui.set_supabase_key(cfg.anon_key.into());
     } else if let (Some(url), Some(key)) = (
-        option_env!("VITE_SUPABASE_URL"),
-        option_env!("VITE_SUPABASE_PUBLISHABLE_KEY"),
+        option_env!("BRAM_EMBED_SUPABASE_URL"),
+        option_env!("BRAM_EMBED_SUPABASE_KEY"),
     ) {
         ui.set_supabase_url(url.into());
         ui.set_supabase_key(key.into());
