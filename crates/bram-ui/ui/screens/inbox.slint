@@ -12,6 +12,8 @@ export struct InboxThread {
     preview: string,
     time: string,
     online: bool,
+    has-avatar: bool,
+    avatar-image: image,
 }
 
 export struct MonolithFriendItem {
@@ -20,6 +22,8 @@ export struct MonolithFriendItem {
     name: string,
     initials: string,
     status: string, // "accepted" | "incoming" | "outgoing"
+    has-avatar: bool,
+    avatar-image: image,
 }
 
 component InboxTabPill inherits Rectangle {
@@ -246,9 +250,15 @@ export component InboxPanel inherits VerticalLayout {
                                 alignment: center;
                                 Rectangle {
                                     width: 40px; height: 40px; border-radius: 20px;
+                                    clip: true;
                                     background: root.active-thread-id == t.id ? @linear-gradient(135deg, #9B75F8 0%, #6D28D9 100%) : MonolithColors.elevated;
                                     border-width: 1px; border-color: root.active-thread-id == t.id ? MonolithColors.violet-active : MonolithColors.border;
-                                    Text { text: t.initials; color: #ffffff; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                    if t.has-avatar : Image {
+                                        width: 100%; height: 100%;
+                                        source: t.avatar-image;
+                                        image-fit: cover;
+                                    }
+                                    if !t.has-avatar : Text { text: t.initials; color: #ffffff; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
                                 }
                             }
 
@@ -303,8 +313,14 @@ export component InboxPanel inherits VerticalLayout {
                                 alignment: center;
                                 Rectangle {
                                     width: 40px; height: 40px; border-radius: 20px;
+                                    clip: true;
                                     background: @linear-gradient(135deg, #38BDF8 0%, #6366F1 100%);
-                                    Text { text: d.initials; color: #ffffff; font-size: 13px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                    if d.has-avatar : Image {
+                                        width: 100%; height: 100%;
+                                        source: d.avatar-image;
+                                        image-fit: cover;
+                                    }
+                                    if !d.has-avatar : Text { text: d.initials; color: #ffffff; font-size: 13px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
                                 }
                             }
 
@@ -353,8 +369,14 @@ export component InboxPanel inherits VerticalLayout {
                                     alignment: center;
                                     Rectangle {
                                         width: 36px; height: 36px; border-radius: 18px;
+                                        clip: true;
                                         background: MonolithColors.violet;
-                                        Text { text: f.initials; color: #ffffff; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                        if f.has-avatar : Image {
+                                            width: 100%; height: 100%;
+                                            source: f.avatar-image;
+                                            image-fit: cover;
+                                        }
+                                        if !f.has-avatar : Text { text: f.initials; color: #ffffff; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
                                     }
                                 }
                                 VerticalLayout {

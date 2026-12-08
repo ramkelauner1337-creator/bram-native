@@ -12,7 +12,10 @@ bram-core = { path = "../bram-core" }
 cpal = "0.15"
 futures-util.workspace = true
 livekit = { version = "0.13.0", optional = true }
+prost = "0.13"
 serde.workspace = true
+serde_json.workspace = true
+str0m = { version = "0.26", default-features = false, features = ["rust-crypto"] }
 tokio.workspace = true
 tokio-tungstenite.workspace = true
 

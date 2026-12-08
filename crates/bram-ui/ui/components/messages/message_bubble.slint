@@ -11,6 +11,8 @@ export struct MonolithMessage {
     reactions: string,
     edited: bool,
     attachment-name: string,
+    has-image: bool,
+    attachment-image: image,
 }
 
 component MessageActionPill inherits Rectangle {
@@ -193,6 +195,26 @@ export component MessageBubble inherits Rectangle {
                             font-size: 12px;
                             font-weight: 600;
                             overflow: elide;
+                        }
+                    }
+                }
+
+                if msg.has-image : Rectangle {
+                    border-radius: 10px;
+                    background: MonolithColors.graphite;
+                    border-width: 1px;
+                    border-color: MonolithColors.border;
+                    clip: true;
+
+                    HorizontalLayout {
+                        padding: 4px;
+                        alignment: center;
+
+                        Image {
+                            source: msg.attachment-image;
+                            max-width: 340px;
+                            max-height: 240px;
+                            image-fit: contain;
                         }
                     }
                 }

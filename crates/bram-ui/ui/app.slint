@@ -1,5 +1,6 @@
 import { MonolithColors } from "theme/colors.slint";
 import { GlobalRail } from "components/navigation/global_rail.slint";
+import { MonolithTitleBar } from "components/navigation/title_bar.slint";
 import { NoticeBar } from "components/dialogs/notice_bar.slint";
 import { MonolithMessage } from "components/messages/message_bubble.slint";
 import { MemberDrawer, MonolithMemberItem } from "components/panels/member_drawer.slint";
@@ -15,6 +16,7 @@ export { InboxThread, MonolithFriendItem, MonolithMemberItem, MonolithMessage, M
 
 export component BramWindow inherits Window {
     title: "Bram — MONOLITH";
+    no-frame: true;
     preferred-width: 1320px;
     preferred-height: 820px;
     min-width: 980px;
@@ -117,6 +119,26 @@ export component BramWindow inherits Window {
     callback generate-p2p-identity();
     callback dismiss-banner();
     callback install-update();
+    callback drag-window();
+    callback minimize-window();
+    callback maximize-window();
+    callback close-to-tray();
+
+    VerticalLayout {
+        spacing: 0px;
+
+        MonolithTitleBar {
+            app-version: "v0.6.0";
+            drag-window => { root.drag-window(); }
+            minimize-window => { root.minimize-window(); }
+            maximize-window => { root.maximize-window(); }
+            close-to-tray => { root.close-to-tray(); }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            background: transparent;
+            clip: true;
 
     HorizontalLayout {
         padding: 14px;
@@ -387,6 +409,8 @@ export component BramWindow inherits Window {
                     }
                 }
             }
+        }
+    }
         }
     }
 }

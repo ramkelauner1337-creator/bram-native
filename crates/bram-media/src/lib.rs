@@ -4,6 +4,7 @@ pub mod devices;
 pub mod livekit;
 pub mod nvenc;
 pub mod rtc_signal;
+pub mod webrtc_engine;
 
 pub use audio::AudioEngine;
 pub use capture::{CaptureConfig, EncoderBackend};
@@ -14,3 +15,4 @@ pub use devices::{
 pub use livekit::{LiveKitRoomState, LiveKitTokenResponse};
 pub use nvenc::probe_nvenc_available;
 pub use rtc_signal::LiveKitSignalHandle;
+pub use webrtc_engine::WebRtcSession;

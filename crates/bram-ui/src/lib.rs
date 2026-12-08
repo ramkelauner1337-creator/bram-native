@@ -4,20 +4,25 @@ use std::sync::{
 };
 
 use bram_media::{
-    AudioEngine, CaptureConfig, EncoderBackend, LiveKitSignalHandle, SCREEN_PRESETS,
-    format_call_timer, list_audio_devices, list_open_windows,
+    AudioEngine, CaptureConfig, EncoderBackend, SCREEN_PRESETS, WebRtcSession, format_call_timer,
+    list_audio_devices, list_open_windows,
 };
 use bram_p2p::{HybridIdentity, MigrationJournal, MigrationState};
+use bram_platform_windows::{
+    TrayCommand, begin_window_drag_by_title, hide_main_window_by_title,
+    minimize_main_window_by_title, restore_main_window_by_title, start_system_tray,
+    toggle_maximize_main_window_by_title,
+};
 use bram_storage::SecureStore;
 use bram_supabase::{
-    AuthSession, ChatOps, MfaClient, ServerMemberEntry, ServerOps, SupabaseAuthClient,
+    AuthSession, ChatOps, MediaCache, MfaClient, ServerMemberEntry, ServerOps, SupabaseAuthClient,
     SupabaseConfig, SupabaseRestClient, run_net_diagnostics,
 };
 use slint::{Model, ModelRc, SharedString, VecModel};
 
 slint::include_modules!();
 
-const APP_VERSION: &str = "0.5.0";
+const APP_VERSION: &str = "0.6.0";
 
 struct BackendState {
     session: Option<AuthSession>,
@@ -31,7 +36,7 @@ struct BackendState {
     call_active: Arc<AtomicBool>,
     update_download_url: Option<String>,
     all_threads: Vec<(String, String, String)>, // (id, name, preview)
-    voice_handle: Option<LiveKitSignalHandle>,
+    voice_handle: Option<WebRtcSession>,
     audio_engine: Option<AudioEngine>,
 }
 
@@ -55,8 +60,57 @@ impl Default for BackendState {
     }
 }
 
-fn to_monolith_message(m: bram_core::models::ChatMessage, outgoing: bool) -> MonolithMessage {
+fn is_image_path(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"]
+        .iter()
+        .any(|ext| lower.ends_with(ext))
+}
+
+fn extract_storage_image_path(content: &str) -> Option<&str> {
+    let trimmed = content.trim();
+    if let Some(rest) = trimmed.strip_prefix("storage://") {
+        let p = rest.split_whitespace().next()?;
+        if is_image_path(p) {
+            return Some(p);
+        }
+    }
+    None
+}
+
+async fn resolve_message_images(
+    cfg: &SupabaseConfig,
+    access_token: &str,
+    msgs: &[bram_core::models::ChatMessage],
+) -> Vec<Option<std::path::PathBuf>> {
+    let cache = MediaCache::new(cfg.clone()).ok();
+    let mut out = Vec::with_capacity(msgs.len());
+    for m in msgs {
+        let path = if let (Some(c), Some(storage_path)) =
+            (cache.as_ref(), extract_storage_image_path(&m.content))
+        {
+            c.fetch_signed_attachment(access_token, storage_path)
+                .await
+                .ok()
+        } else {
+            None
+        };
+        out.push(path);
+    }
+    out
+}
+
+fn to_monolith_message_with_image(
+    m: bram_core::models::ChatMessage,
+    outgoing: bool,
+    image_path: Option<&std::path::Path>,
+) -> MonolithMessage {
     let initials: String = m.author.chars().take(2).collect::<String>().to_uppercase();
+    let (has_image, attachment_image) =
+        match image_path.and_then(|p| slint::Image::load_from_path(p).ok()) {
+            Some(img) => (true, img),
+            None => (false, slint::Image::default()),
+        };
     MonolithMessage {
         id: m.id.into(),
         author: m.author.into(),
@@ -67,7 +121,13 @@ fn to_monolith_message(m: bram_core::models::ChatMessage, outgoing: bool) -> Mon
         reactions: "".into(),
         edited: m.edited,
         attachment_name: "".into(),
+        has_image,
+        attachment_image,
     }
+}
+
+fn to_monolith_message(m: bram_core::models::ChatMessage, outgoing: bool) -> MonolithMessage {
+    to_monolith_message_with_image(m, outgoing, None)
 }
 
 fn to_monolith_members(members: Vec<ServerMemberEntry>) -> Vec<MonolithMemberItem> {
@@ -110,6 +170,17 @@ pub fn run() -> Result<(), slint::PlatformError> {
     let state = Arc::new(Mutex::new(BackendState::default()));
 
     let ui = BramWindow::new()?;
+
+    let _tray = start_system_tray(|cmd| match cmd {
+        TrayCommand::Restore => restore_main_window_by_title("Bram"),
+        TrayCommand::Quit => std::process::exit(0),
+    })
+    .ok();
+
+    ui.on_drag_window(|| begin_window_drag_by_title("Bram"));
+    ui.on_minimize_window(|| minimize_main_window_by_title("Bram"));
+    ui.on_maximize_window(|| toggle_maximize_main_window_by_title("Bram"));
+    ui.on_close_to_tray(|| hide_main_window_by_title("Bram"));
 
     if let Ok(cfg) = SupabaseConfig::from_env()
         && cfg.url.starts_with("https://")
@@ -172,7 +243,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
             let mut first_srv_id: Option<String> = None;
             let mut first_ch_id: Option<String> = None;
             let mut first_ch_name = "общий".to_string();
-            let mut channels_ui: Vec<InboxThread> = Vec::new();
+            let mut channels_raw: Vec<(String, String, String)> = Vec::new();
             let mut msgs = Vec::new();
             if let Some(first_srv) = servers.first() {
                 first_srv_id = Some(first_srv.id.clone());
@@ -180,16 +251,9 @@ pub fn run() -> Result<(), slint::PlatformError> {
                     .fetch_channels(&saved.access_token, &first_srv.id)
                     .await
                 {
-                    channels_ui = channels
+                    channels_raw = channels
                         .iter()
-                        .map(|c| InboxThread {
-                            id: c.id.clone().into(),
-                            name: c.name.clone().into(),
-                            initials: "#".into(),
-                            preview: first_srv.name.clone().into(),
-                            time: "сейчас".into(),
-                            online: true,
-                        })
+                        .map(|c| (c.id.clone(), c.name.clone(), first_srv.name.clone()))
                         .collect();
                     if let Some(ch) = channels.first() {
                         first_ch_id = Some(ch.id.clone());
@@ -224,6 +288,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
                                 name: f.display_name.into(),
                                 initials: ini.into(),
                                 status: f.status.into(),
+                                has_avatar: false,
+                                avatar_image: slint::Image::default(),
                             }
                         })
                         .collect();
@@ -244,6 +310,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
                                 preview: "Личный чат".into(),
                                 time: "DM".into(),
                                 online: true,
+                                has_avatar: false,
+                                avatar_image: slint::Image::default(),
                             }
                         })
                         .collect();
@@ -257,10 +325,20 @@ pub fn run() -> Result<(), slint::PlatformError> {
                         })
                         .collect();
                     w.set_spaces(ModelRc::new(VecModel::from(ui_spaces)));
-                    if !channels_ui.is_empty() {
-                        state_boot.lock().unwrap().all_threads = channels_ui
-                            .iter()
-                            .map(|c| (c.id.to_string(), c.name.to_string(), c.preview.to_string()))
+                    if !channels_raw.is_empty() {
+                        state_boot.lock().unwrap().all_threads = channels_raw.clone();
+                        let channels_ui: Vec<InboxThread> = channels_raw
+                            .into_iter()
+                            .map(|(id, name, preview)| InboxThread {
+                                id: id.into(),
+                                name: name.into(),
+                                initials: "#".into(),
+                                preview: preview.into(),
+                                time: "сейчас".into(),
+                                online: true,
+                                has_avatar: false,
+                                avatar_image: slint::Image::default(),
+                            })
                             .collect();
                         w.set_threads(ModelRc::new(VecModel::from(channels_ui)));
                     }
@@ -585,33 +663,26 @@ pub fn run() -> Result<(), slint::PlatformError> {
                 let res = async {
                     let rest = SupabaseRestClient::new(cfg)?;
                     let channels = rest.fetch_channels(&sess.access_token, &srv_id).await?;
-                    let channels_ui: Vec<InboxThread> = channels
+                    let channels_raw: Vec<(String, String)> = channels
                         .iter()
-                        .map(|c| InboxThread {
-                            id: c.id.clone().into(),
-                            name: c.name.clone().into(),
-                            initials: "#".into(),
-                            preview: "Канал Space".into(),
-                            time: "сейчас".into(),
-                            online: true,
-                        })
+                        .map(|c| (c.id.clone(), c.name.clone()))
                         .collect();
                     if let Some(ch) = channels.first() {
                         let msgs = rest.fetch_messages(&sess.access_token, &ch.id, 50).await?;
                         return Ok::<_, bram_core::CoreError>((
                             Some(ch.id.clone()),
                             ch.name.clone(),
-                            channels_ui,
+                            channels_raw,
                             msgs,
                         ));
                     }
-                    Ok((None, "общий".into(), channels_ui, Vec::new()))
+                    Ok((None, "общий".into(), channels_raw, Vec::new()))
                 }
                 .await;
 
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(w) = weak_cb.upgrade()
-                        && let Ok((ch_id, ch_name, channels_ui, msgs)) = res
+                        && let Ok((ch_id, ch_name, channels_raw, msgs)) = res
                     {
                         {
                             let mut st = state_cb.lock().unwrap();
@@ -620,7 +691,20 @@ pub fn run() -> Result<(), slint::PlatformError> {
                             st.active_dm_id = None;
                         }
                         w.set_active_chat_title(ch_name.into());
-                        if !channels_ui.is_empty() {
+                        if !channels_raw.is_empty() {
+                            let channels_ui: Vec<InboxThread> = channels_raw
+                                .into_iter()
+                                .map(|(id, name)| InboxThread {
+                                    id: id.into(),
+                                    name: name.into(),
+                                    initials: "#".into(),
+                                    preview: "Канал Space".into(),
+                                    time: "сейчас".into(),
+                                    online: true,
+                                    has_avatar: false,
+                                    avatar_image: slint::Image::default(),
+                                })
+                                .collect();
                             w.set_threads(ModelRc::new(VecModel::from(channels_ui)));
                         }
                         let ui_msgs: Vec<MonolithMessage> = msgs
@@ -1165,7 +1249,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
             let Ok(cfg) = SupabaseConfig::new(url_poll, key_poll) else {
                 return;
             };
-            let Ok(rest) = SupabaseRestClient::new(cfg) else {
+            let Ok(rest) = SupabaseRestClient::new(cfg.clone()) else {
                 return;
             };
             loop {
@@ -1178,12 +1262,16 @@ pub fn run() -> Result<(), slint::PlatformError> {
                     continue;
                 };
                 if let Ok(msgs) = rest.fetch_messages(&sess.access_token, &ch_id, 50).await {
+                    let img_paths = resolve_message_images(&cfg, &sess.access_token, &msgs).await;
                     let weak_cb = weak.clone();
                     let _ = slint::invoke_from_event_loop(move || {
                         if let Some(w) = weak_cb.upgrade() {
                             let ui_msgs: Vec<MonolithMessage> = msgs
                                 .into_iter()
-                                .map(|m| to_monolith_message(m, false))
+                                .zip(img_paths)
+                                .map(|(m, img_path)| {
+                                    to_monolith_message_with_image(m, false, img_path.as_deref())
+                                })
                                 .collect();
                             w.set_messages(ModelRc::new(VecModel::from(ui_msgs)));
                         }
@@ -1218,6 +1306,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
                     preview: preview.into(),
                     time: "сейчас".into(),
                     online: true,
+                    has_avatar: false,
+                    avatar_image: slint::Image::default(),
                 })
                 .collect();
             w.set_threads(ModelRc::new(VecModel::from(filtered)));
@@ -1281,6 +1371,17 @@ pub fn run() -> Result<(), slint::PlatformError> {
                                     );
                                 }
                             });
+                            let cached_image_path = if is_image_path(&path) {
+                                MediaCache::new(cfg.clone())
+                                    .ok()
+                                    .and_then(|cache| cache.cache_path_for("attachments", &fname).ok())
+                                    .and_then(|dest| {
+                                        std::fs::copy(&path, &dest).ok()?;
+                                        Some(dest)
+                                    })
+                            } else {
+                                None
+                            };
                             let upload_res = async {
                                 let ops = ChatOps::new(cfg)?;
                                 ops.upload_and_send_attachment(
@@ -1298,6 +1399,35 @@ pub fn run() -> Result<(), slint::PlatformError> {
                                 if let Some(w) = weak_cb.upgrade() {
                                     match upload_res {
                                         Ok(()) => {
+                                            if let Some(img_path) = cached_image_path.as_deref()
+                                                && let Ok(img) = slint::Image::load_from_path(img_path)
+                                            {
+                                                let author = w.get_user_name().to_string();
+                                                let initials: String = author
+                                                    .chars()
+                                                    .take(2)
+                                                    .collect::<String>()
+                                                    .to_uppercase();
+                                                let existing = w.get_messages();
+                                                let mut all: Vec<MonolithMessage> = (0..existing
+                                                    .row_count())
+                                                    .filter_map(|i| existing.row_data(i))
+                                                    .collect();
+                                                all.push(MonolithMessage {
+                                                    id: format!("local-{fname}").into(),
+                                                    author: author.into(),
+                                                    initials: initials.into(),
+                                                    timestamp: "сейчас".into(),
+                                                    content: caption.trim().into(),
+                                                    outgoing: true,
+                                                    reactions: "".into(),
+                                                    edited: false,
+                                                    attachment_name: fname.clone().into(),
+                                                    has_image: true,
+                                                    attachment_image: img,
+                                                });
+                                                w.set_messages(ModelRc::new(VecModel::from(all)));
+                                            }
                                             w.set_composer_text("".into());
                                             w.set_status_banner(
                                                 format!("Файл отправлен: {fname}").into(),
@@ -1353,7 +1483,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
                 return;
             };
             w.set_call_status("Подключение…".into());
-            w.set_status_banner("Подключение к LiveKit (Pure-Rust WSS)…".into());
+            w.set_status_banner("Подключение к LiveKit (Pure-Rust WebRTC str0m)…".into());
             let weak_cb = weak.clone();
             let state_cb = Arc::clone(&state);
             let rt_timer = Arc::clone(&rt);
@@ -1363,7 +1493,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
                     let grant = rest
                         .request_livekit_grant(&sess.access_token, &ch_id)
                         .await?;
-                    let handle = LiveKitSignalHandle::connect(&grant.url, &grant.token).await?;
+                    let handle = WebRtcSession::connect(&grant.url, &grant.token).await?;
                     Ok::<_, bram_core::CoreError>(handle)
                 }
                 .await;
@@ -1371,6 +1501,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
                     if let Some(w) = weak_cb.upgrade() {
                         match res {
                             Ok(handle) => {
+                                let local_addr = handle.local_addr();
                                 let muted = Arc::new(AtomicBool::new(w.get_muted()));
                                 let deafened = Arc::new(AtomicBool::new(w.get_deafened()));
                                 let audio_summary = match AudioEngine::start(muted, deafened) {
@@ -1390,7 +1521,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
                                 w.set_call_status("В звонке".into());
                                 w.set_call_timer("00:00".into());
                                 w.set_status_banner(
-                                    format!("LiveKit WSS • {audio_summary}").into(),
+                                    format!("WebRTC str0m ({local_addr}) • {audio_summary}").into(),
                                 );
 
                                 let weak_t = weak_cb.clone();
@@ -1548,6 +1679,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
                                             name: f.display_name.into(),
                                             initials: ini.into(),
                                             status: f.status.into(),
+                                            has_avatar: false,
+                                            avatar_image: slint::Image::default(),
                                         }
                                     })
                                     .collect();
@@ -1612,6 +1745,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
                                     name: f.display_name.into(),
                                     initials: ini.into(),
                                     status: f.status.into(),
+                                    has_avatar: false,
+                                    avatar_image: slint::Image::default(),
                                 }
                             })
                             .collect();
@@ -1672,6 +1807,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
                                     name: f.display_name.into(),
                                     initials: ini.into(),
                                     status: f.status.into(),
+                                    has_avatar: false,
+                                    avatar_image: slint::Image::default(),
                                 }
                             })
                             .collect();
@@ -1746,6 +1883,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
                                     preview: "Личный чат".into(),
                                     time: "DM".into(),
                                     online: true,
+                                    has_avatar: false,
+                                    avatar_image: slint::Image::default(),
                                 }
                             })
                             .collect();
@@ -2036,6 +2175,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
                                             preview: "Канал Space".into(),
                                             time: "сейчас".into(),
                                             online: true,
+                                            has_avatar: false,
+                                            avatar_image: slint::Image::default(),
                                         })
                                         .collect();
                                     w.set_threads(ModelRc::new(VecModel::from(channels_ui)));
