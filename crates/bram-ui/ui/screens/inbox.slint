@@ -21,6 +21,7 @@ export component InboxPanel inherits VerticalLayout {
     in property <string> user-name: "RAMKELAUNER";
     in property <bool> is-authenticated: false;
     callback select-thread(string);
+    callback search-changed(string);
     callback open-settings;
     callback new-chat;
 
@@ -73,6 +74,7 @@ export component InboxPanel inherits VerticalLayout {
                                 font-size: 13px;
                                 vertical-alignment: center;
                                 single-line: true;
+                                edited => { root.search-changed(self.text); }
                             }
                         }
 

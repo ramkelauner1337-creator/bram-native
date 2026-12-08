@@ -81,6 +81,54 @@ impl SupabaseAuthClient {
         })
     }
 
+    pub async fn sign_up_with_password(
+        &self,
+        email: &str,
+        password: &str,
+    ) -> Result<Option<AuthSession>, CoreError> {
+        let url = self.config.auth_url("signup");
+        let resp = self
+            .http
+            .post(url)
+            .header("apikey", &self.config.anon_key)
+            .json(&json!({ "email": email, "password": password }))
+            .send()
+            .await
+            .map_err(|e| CoreError::Network(format!("Sign up request failed: {e}")))?;
+
+        if !resp.status().is_success() {
+            return Err(CoreError::Auth(format!(
+                "Sign up rejected with HTTP {}",
+                resp.status().as_u16()
+            )));
+        }
+
+        let val: serde_json::Value = resp
+            .json()
+            .await
+            .map_err(|e| CoreError::Auth(format!("Invalid sign up response: {e}")))?;
+        if let (Some(at), Some(rt)) = (
+            val.get("access_token").and_then(|v| v.as_str()),
+            val.get("refresh_token").and_then(|v| v.as_str()),
+        ) {
+            return Ok(Some(AuthSession {
+                access_token: at.to_string(),
+                refresh_token: rt.to_string(),
+                expires_in: val
+                    .get("expires_in")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(3600),
+                token_type: "bearer".into(),
+                user_id: val
+                    .get("user")
+                    .and_then(|u| u.get("id"))
+                    .and_then(|id| id.as_str())
+                    .map(str::to_string),
+            }));
+        }
+        Ok(None)
+    }
+
     pub async fn start_steam_login(&self) -> Result<(String, String, String), CoreError> {
         let mut bytes = [0u8; 32];
         rand::thread_rng().fill_bytes(&mut bytes);

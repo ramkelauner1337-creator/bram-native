@@ -68,6 +68,8 @@ export component BramWindow inherits Window {
     callback create-space();
     callback save-profile();
     callback select-thread(string);
+    callback search-changed(string);
+    callback attach-file();
     callback generate-p2p-identity();
     callback dismiss-banner();
     callback install-update();
@@ -123,6 +125,7 @@ export component BramWindow inherits Window {
                             user-name: root.user-name;
                             is-authenticated: root.is-authenticated;
                             select-thread(id) => { root.select-thread(id); }
+                            search-changed(q) => { root.search-changed(q); }
                             open-settings => { root.route = 4; }
                             new-chat => { root.route = 1; }
                         }
@@ -134,6 +137,7 @@ export component BramWindow inherits Window {
                             composer-text <=> root.composer-text;
                             send-message => { root.send-message(); }
                             start-voice => { root.route = 2; }
+                            attach-file => { root.attach-file(); }
                         }
                     }
                 }

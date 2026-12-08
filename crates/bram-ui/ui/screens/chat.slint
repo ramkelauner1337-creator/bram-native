@@ -12,6 +12,7 @@ export component ChatScreen inherits VerticalLayout {
     in-out property <string> composer-text: "";
     callback send-message;
     callback start-voice;
+    callback attach-file;
 
     spacing: 12px;
 
@@ -185,7 +186,7 @@ export component ChatScreen inherits VerticalLayout {
                         width: 32px; height: 32px; border-radius: 16px;
                         background: plus-ta.has-hover ? MonolithColors.elevated-hover : transparent;
                         animate background { duration: 150ms; }
-                        plus-ta := TouchArea { mouse-cursor: pointer; }
+                        plus-ta := TouchArea { mouse-cursor: pointer; clicked => { root.attach-file(); } }
                         MonolithIcon { x: 8px; y: 8px; size: 16px; name: "plus"; icon-color: plus-ta.has-hover ? MonolithColors.text-primary : MonolithColors.text-muted; }
                     }
 

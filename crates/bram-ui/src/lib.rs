@@ -8,13 +8,14 @@ use slint::{Model, ModelRc, VecModel};
 
 slint::include_modules!();
 
-const APP_VERSION: &str = "0.2.11";
+const APP_VERSION: &str = "0.2.12";
 
 #[derive(Default)]
 struct BackendState {
     session: Option<AuthSession>,
     active_channel_id: Option<String>,
     update_download_url: Option<String>,
+    all_threads: Vec<(String, String, String)>, // (id, name, preview)
 }
 
 fn parse_semver(v: &str) -> (u32, u32, u32) {
@@ -111,6 +112,10 @@ pub fn run() -> Result<(), slint::PlatformError> {
                         .collect();
                     w.set_spaces(ModelRc::new(VecModel::from(ui_spaces)));
                     if !channels_ui.is_empty() {
+                        state_boot.lock().unwrap().all_threads = channels_ui
+                            .iter()
+                            .map(|c| (c.id.to_string(), c.name.to_string(), c.preview.to_string()))
+                            .collect();
                         w.set_threads(ModelRc::new(VecModel::from(channels_ui)));
                     }
                     state_boot.lock().unwrap().active_channel_id = first_ch_id;
@@ -204,6 +209,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
             let key = w.get_supabase_key().to_string();
             let email = w.get_auth_email().to_string();
             let password = w.get_auth_password().to_string();
+            let auth_mode = w.get_auth_mode();
 
             if email.trim().is_empty() || password.is_empty() {
                 w.set_status_banner("Введите email и пароль.".into());
@@ -222,7 +228,16 @@ pub fn run() -> Result<(), slint::PlatformError> {
             rt.spawn(async move {
                 let res = async {
                     let auth = SupabaseAuthClient::new(cfg.clone())?;
-                    let session = auth.sign_in_with_password(email.trim(), &password).await?;
+                    let session = if auth_mode == 1 {
+                        match auth.sign_up_with_password(email.trim(), &password).await? {
+                            Some(s) => s,
+                            None => {
+                                return Ok::<_, bram_core::CoreError>(None);
+                            }
+                        }
+                    } else {
+                        auth.sign_in_with_password(email.trim(), &password).await?
+                    };
                     let store = SecureStore::default_native();
                     SupabaseAuthClient::persist_session(&store, &session)?;
                     let rest = SupabaseRestClient::new(cfg)?;
@@ -230,14 +245,14 @@ pub fn run() -> Result<(), slint::PlatformError> {
                         .fetch_servers(&session.access_token)
                         .await
                         .unwrap_or_default();
-                    Ok::<_, bram_core::CoreError>((session, servers))
+                    Ok::<_, bram_core::CoreError>(Some((session, servers)))
                 }
                 .await;
 
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(w) = weak_cb.upgrade() {
                         match res {
-                            Ok((session, servers)) => {
+                            Ok(Some((session, servers))) => {
                                 if let Some(uid) = &session.user_id {
                                     w.set_user_name(uid.clone().into());
                                 }
@@ -256,6 +271,13 @@ pub fn run() -> Result<(), slint::PlatformError> {
                                 w.set_route(0);
                                 w.set_status_banner(
                                     "Вход выполнен, сессия сохранена в DPAPI.".into(),
+                                );
+                            }
+                            Ok(None) => {
+                                w.set_auth_password("".into());
+                                w.set_auth_mode(0);
+                                w.set_status_banner(
+                                    "Аккаунт создан! Подтвердите email и войдите.".into(),
                                 );
                             }
                             Err(e) => w.set_status_banner(format!("Ошибка входа: {e}").into()),
@@ -980,6 +1002,78 @@ pub fn run() -> Result<(), slint::PlatformError> {
                     });
                 }
             }
+        });
+    }
+
+    // Live Inbox search filter
+    {
+        let weak = ui.as_weak();
+        let state = Arc::clone(&state);
+        ui.on_search_changed(move |query| {
+            let Some(w) = weak.upgrade() else { return };
+            let q = query.to_string().trim().to_lowercase();
+            let all = state.lock().unwrap().all_threads.clone();
+            if all.is_empty() {
+                return;
+            }
+            let filtered: Vec<InboxThread> = all
+                .into_iter()
+                .filter(|(_, name, preview)| {
+                    q.is_empty()
+                        || name.to_lowercase().contains(&q)
+                        || preview.to_lowercase().contains(&q)
+                })
+                .map(|(id, name, preview)| InboxThread {
+                    id: id.into(),
+                    name: name.into(),
+                    initials: "#".into(),
+                    preview: preview.into(),
+                    time: "сейчас".into(),
+                    online: true,
+                })
+                .collect();
+            w.set_threads(ModelRc::new(VecModel::from(filtered)));
+        });
+    }
+
+    // Native Windows File Picker on '+' attachment button
+    {
+        let weak = ui.as_weak();
+        let rt = Arc::clone(&rt);
+        ui.on_attach_file(move || {
+            let weak_cb = weak.clone();
+            rt.spawn(async move {
+                let out = tokio::task::spawn_blocking(|| {
+                    use std::os::windows::process::CommandExt;
+                    let ps = r#"Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; if ($d.ShowDialog() -eq 'OK') { $d.FileName }"#;
+                    std::process::Command::new("powershell")
+                        .args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", ps])
+                        .creation_flags(0x0800_0000)
+                        .output()
+                })
+                .await;
+                if let Ok(Ok(res)) = out {
+                    let path = String::from_utf8_lossy(&res.stdout).trim().to_string();
+                    if !path.is_empty() {
+                        let fname = std::path::Path::new(&path)
+                            .file_name()
+                            .map(|n| n.to_string_lossy().to_string())
+                            .unwrap_or_else(|| path.clone());
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(w) = weak_cb.upgrade() {
+                                let cur = w.get_composer_text().to_string();
+                                let next = if cur.is_empty() {
+                                    format!("[файл: {fname}] ")
+                                } else {
+                                    format!("{cur} [файл: {fname}] ")
+                                };
+                                w.set_composer_text(next.into());
+                                w.set_status_banner(format!("Выбран файл: {fname}").into());
+                            }
+                        });
+                    }
+                }
+            });
         });
     }
 
