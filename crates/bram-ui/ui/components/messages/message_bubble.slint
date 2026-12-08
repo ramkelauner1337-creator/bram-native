@@ -2,53 +2,259 @@ import { MonolithColors } from "../../theme/colors.slint";
 import { MonolithSpace } from "../../theme/spacing.slint";
 
 export struct MonolithMessage {
+    id: string,
     author: string,
     initials: string,
     timestamp: string,
     content: string,
     outgoing: bool,
+    reactions: string,
+    edited: bool,
+    attachment-name: string,
 }
 
-export component MessageBubble inherits HorizontalLayout {
-    in property <MonolithMessage> msg;
+component MessageActionPill inherits Rectangle {
+    in property <string> message-id;
+    in property <bool> visible-pill: false;
+    out property <bool> hovered: pill-ta.has-hover
+        || r1-ta.has-hover || r2-ta.has-hover || r3-ta.has-hover
+        || edit-ta.has-hover || del-ta.has-hover;
 
-    alignment: msg.outgoing ? end : start;
-    spacing: 10px;
+    callback react(string, string);
+    callback edit-msg(string);
+    callback delete-msg(string);
+    callback hover-changed(bool);
 
-    if !msg.outgoing : Rectangle {
-        width: 32px; height: 32px; border-radius: 16px;
-        background: MonolithColors.elevated-hover;
-        border-width: 1px; border-color: MonolithColors.border;
-        Text { text: msg.initials; color: MonolithColors.text-primary; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
-    }
+    changed hovered => { root.hover-changed(root.hovered); }
 
-    Rectangle {
-        max-width: 520px;
-        border-radius: MonolithSpace.radius-md;
-        background: msg.outgoing ? MonolithColors.violet-soft : MonolithColors.elevated;
-        border-width: 1px;
-        border-color: msg.outgoing ? MonolithColors.violet-border : MonolithColors.border;
+    height: 28px;
+    border-radius: 14px;
+    background: MonolithColors.graphite;
+    border-width: 1px;
+    border-color: MonolithColors.border;
+    opacity: visible-pill ? 1.0 : 0.0;
+    animate opacity { duration: 140ms; easing: ease-out; }
 
-        VerticalLayout {
-            padding: 12px;
-            spacing: 4px;
-            if !msg.outgoing : Text {
-                text: msg.author;
-                color: MonolithColors.violet-active;
+    pill-ta := TouchArea {}
+
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        spacing: 2px;
+        alignment: center;
+
+        // Quick reaction: 👍
+        Rectangle {
+            width: 24px; height: 22px; border-radius: 11px;
+            background: r1-ta.has-hover ? MonolithColors.elevated-hover : transparent;
+            r1-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.react(root.message-id, "👍"); }
+            }
+            Text { text: "👍"; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+        }
+
+        // Quick reaction: ❤️
+        Rectangle {
+            width: 24px; height: 22px; border-radius: 11px;
+            background: r2-ta.has-hover ? MonolithColors.elevated-hover : transparent;
+            r2-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.react(root.message-id, "❤️"); }
+            }
+            Text { text: "❤️"; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+        }
+
+        // Quick reaction: 🔥
+        Rectangle {
+            width: 24px; height: 22px; border-radius: 11px;
+            background: r3-ta.has-hover ? MonolithColors.elevated-hover : transparent;
+            r3-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.react(root.message-id, "🔥"); }
+            }
+            Text { text: "🔥"; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+        }
+
+        // Divider
+        Rectangle {
+            width: 1px; height: 14px;
+            background: MonolithColors.border;
+        }
+
+        // Edit button
+        Rectangle {
+            width: 24px; height: 22px; border-radius: 11px;
+            background: edit-ta.has-hover ? MonolithColors.elevated-hover : transparent;
+            edit-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.edit-msg(root.message-id); }
+            }
+            Text {
+                text: "✎";
+                color: edit-ta.has-hover ? MonolithColors.text-primary : MonolithColors.text-secondary;
                 font-size: 12px;
-                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        // Delete button
+        Rectangle {
+            width: 24px; height: 22px; border-radius: 11px;
+            background: del-ta.has-hover ? #EF444433 : transparent;
+            del-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.delete-msg(root.message-id); }
             }
             Text {
-                text: msg.content;
-                color: MonolithColors.text-primary;
-                font-size: 14px;
-                wrap: word-wrap;
+                text: "✕";
+                color: del-ta.has-hover ? MonolithColors.danger : MonolithColors.text-secondary;
+                font-size: 11px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
             }
-            Text {
-                text: msg.timestamp;
-                color: MonolithColors.text-muted;
-                font-size: 10px;
-                horizontal-alignment: right;
+        }
+    }
+}
+
+export component MessageBubble inherits Rectangle {
+    in property <MonolithMessage> msg;
+    callback react(string, string);
+    callback edit-msg(string);
+    callback delete-msg(string);
+
+    property <bool> pill-hovered: false;
+    property <bool> show-actions: row-ta.has-hover || root.pill-hovered;
+
+    background: transparent;
+
+    row-ta := TouchArea {}
+
+    HorizontalLayout {
+        alignment: msg.outgoing ? end : start;
+        spacing: 10px;
+
+        if !msg.outgoing : Rectangle {
+            width: 32px; height: 32px; border-radius: 16px;
+            background: MonolithColors.elevated-hover;
+            border-width: 1px; border-color: MonolithColors.border;
+            Text { text: msg.initials; color: MonolithColors.text-primary; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+        }
+
+        if msg.outgoing : VerticalLayout {
+            alignment: center;
+            MessageActionPill {
+                message-id: msg.id;
+                visible-pill: root.show-actions;
+                hover-changed(h) => { root.pill-hovered = h; }
+                react(id, emoji) => { root.react(id, emoji); }
+                edit-msg(id) => { root.edit-msg(id); }
+                delete-msg(id) => { root.delete-msg(id); }
+            }
+        }
+
+        Rectangle {
+            max-width: 520px;
+            border-radius: MonolithSpace.radius-md;
+            background: msg.outgoing ? MonolithColors.violet-soft : MonolithColors.elevated;
+            border-width: 1px;
+            border-color: msg.outgoing ? MonolithColors.violet-border : MonolithColors.border;
+
+            VerticalLayout {
+                padding: 12px;
+                spacing: 5px;
+
+                if !msg.outgoing : Text {
+                    text: msg.author;
+                    color: MonolithColors.violet-active;
+                    font-size: 12px;
+                    font-weight: 600;
+                }
+
+                if msg.attachment-name != "" : Rectangle {
+                    border-radius: 8px;
+                    background: MonolithColors.graphite;
+                    border-width: 1px;
+                    border-color: MonolithColors.violet-border;
+
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        padding-top: 4px;
+                        padding-bottom: 4px;
+                        spacing: 6px;
+                        alignment: start;
+
+                        Text {
+                            text: "📎 " + msg.attachment-name;
+                            color: MonolithColors.violet-active;
+                            font-size: 12px;
+                            font-weight: 600;
+                            overflow: elide;
+                        }
+                    }
+                }
+
+                if msg.content != "" : Text {
+                    text: msg.content;
+                    color: MonolithColors.text-primary;
+                    font-size: 14px;
+                    wrap: word-wrap;
+                }
+
+                if msg.reactions != "" : HorizontalLayout {
+                    alignment: start;
+                    Rectangle {
+                        border-radius: 10px;
+                        background: MonolithColors.graphite;
+                        border-width: 1px;
+                        border-color: MonolithColors.border;
+
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            padding-top: 2px;
+                            padding-bottom: 2px;
+
+                            Text {
+                                text: msg.reactions;
+                                color: MonolithColors.text-primary;
+                                font-size: 11.5px;
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 6px;
+
+                    if msg.edited : Text {
+                        text: "(ред.)";
+                        color: MonolithColors.text-muted;
+                        font-size: 10px;
+                    }
+
+                    Text {
+                        text: msg.timestamp;
+                        color: MonolithColors.text-muted;
+                        font-size: 10px;
+                    }
+                }
+            }
+        }
+
+        if !msg.outgoing : VerticalLayout {
+            alignment: center;
+            MessageActionPill {
+                message-id: msg.id;
+                visible-pill: root.show-actions;
+                hover-changed(h) => { root.pill-hovered = h; }
+                react(id, emoji) => { root.react(id, emoji); }
+                edit-msg(id) => { root.edit-msg(id); }
+                delete-msg(id) => { root.delete-msg(id); }
             }
         }
     }

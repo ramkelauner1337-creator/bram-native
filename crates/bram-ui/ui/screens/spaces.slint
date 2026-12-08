@@ -1,5 +1,6 @@
 import { LineEdit, ScrollView } from "std-widgets.slint";
 import { MonolithColors } from "../theme/colors.slint";
+import { MonolithMotion } from "../theme/motion.slint";
 import { MonolithIsland } from "../components/panels/monolith_panel.slint";
 import { MonolithPrimaryBtn, MonolithIconBtn } from "../components/buttons/monolith_button.slint";
 
@@ -13,9 +14,13 @@ export component SpacesScreen inherits VerticalLayout {
     in property <[MonolithSpaceItem]> spaces: [];
     in-out property <string> invite-code: "";
     in-out property <string> new-space-name: "";
+    in-out property <string> new-channel-name: "";
     callback select-space(string);
     callback join-space;
     callback create-space;
+    callback create-channel(string, string);
+    callback create-invite(string);
+    callback leave-space(string);
 
     spacing: 14px;
 
@@ -39,7 +44,7 @@ export component SpacesScreen inherits VerticalLayout {
             alignment: start;
 
             for s in root.spaces : MonolithIsland {
-                width: 248px;
+                width: 276px;
                 VerticalLayout {
                     padding: 16px;
                     spacing: 10px;
@@ -53,7 +58,7 @@ export component SpacesScreen inherits VerticalLayout {
                             background: MonolithColors.violet;
                             Text { text: s.initials; color: #ffffff; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
                         }
-                        Text { text: s.name; color: MonolithColors.text-primary; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+                        Text { text: s.name; color: MonolithColors.text-primary; font-size: 15px; font-weight: 700; vertical-alignment: center; overflow: elide; }
                     }
 
                     Rectangle { height: 1px; background: MonolithColors.border-subtle; }
@@ -61,10 +66,88 @@ export component SpacesScreen inherits VerticalLayout {
                     Rectangle {
                         height: 36px; border-radius: 8px;
                         background: ch-ta.has-hover ? MonolithColors.elevated-hover : MonolithColors.elevated;
-                        ch-ta := TouchArea { clicked => { root.select-space(s.id); } }
+                        ch-ta := TouchArea { mouse-cursor: pointer; clicked => { root.select-space(s.id); } }
                         HorizontalLayout {
                             padding-left: 12px;
                             Text { text: "# общий"; color: MonolithColors.text-primary; font-size: 13px; vertical-alignment: center; }
+                        }
+                    }
+
+                    // Quick create channel row
+                    HorizontalLayout {
+                        spacing: 6px;
+                        LineEdit {
+                            horizontal-stretch: 1;
+                            text <=> root.new-channel-name;
+                            placeholder-text: "Новый канал…";
+                            accepted => {
+                                root.create-channel(s.id, root.new-channel-name);
+                            }
+                        }
+                        Rectangle {
+                            height: 32px;
+                            border-radius: 8px;
+                            background: add-ch-ta.pressed ? MonolithColors.violet-active : (add-ch-ta.has-hover ? MonolithColors.violet-hover : MonolithColors.violet);
+                            animate background { duration: MonolithMotion.fast; easing: ease-out; }
+                            add-ch-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.create-channel(s.id, root.new-channel-name); }
+                            }
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                alignment: center;
+                                Text { text: "+ Канал"; color: #ffffff; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
+                            }
+                        }
+                    }
+
+                    // Per-space quick actions: Инвайт / Выйти
+                    HorizontalLayout {
+                        spacing: 8px;
+
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: 32px;
+                            border-radius: 8px;
+                            background: inv-ta.has-hover ? MonolithColors.violet-soft : MonolithColors.elevated;
+                            border-width: 1px;
+                            border-color: inv-ta.has-hover ? MonolithColors.violet-border : MonolithColors.border;
+                            animate background, border-color { duration: MonolithMotion.fast; easing: ease-out; }
+                            inv-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.create-invite(s.id); }
+                            }
+                            Text {
+                                text: "Инвайт";
+                                color: inv-ta.has-hover ? MonolithColors.text-primary : MonolithColors.text-secondary;
+                                font-size: 12px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: 32px;
+                            border-radius: 8px;
+                            background: leave-ta.has-hover ? MonolithColors.danger : MonolithColors.elevated;
+                            border-width: 1px;
+                            border-color: leave-ta.has-hover ? MonolithColors.danger : MonolithColors.border;
+                            animate background, border-color { duration: MonolithMotion.fast; easing: ease-out; }
+                            leave-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.leave-space(s.id); }
+                            }
+                            Text {
+                                text: "Выйти";
+                                color: leave-ta.has-hover ? #ffffff : MonolithColors.text-secondary;
+                                font-size: 12px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
                         }
                     }
                 }

@@ -1,16 +1,25 @@
 import { MonolithColors } from "../theme/colors.slint";
 import { MonolithIsland } from "../components/panels/monolith_panel.slint";
 import { MediaControlDock } from "../components/media/media_dock.slint";
+import { MonolithGhostBtn } from "../components/buttons/monolith_button.slint";
 
 export component CallsScreen inherits VerticalLayout {
     in property <string> user-name: "RAMKELAUNER";
     in property <string> media-backend: "NVENC 1080p60";
+    in property <string> call-timer: "00:00";
+    in property <string> call-status: "Готов к звонку";
+    in property <string> screen-preset: "720p · 30 FPS";
+    in property <[string]> open-windows: [];
+    in-out property <string> selected-window: "Весь экран";
     in-out property <bool> muted: false;
     in-out property <bool> deafened: false;
     in-out property <bool> camera-on: false;
     in-out property <bool> screen-sharing: false;
     callback hangup;
     callback open-settings;
+    callback cycle-screen-preset();
+    callback refresh-windows();
+    callback select-window(string);
 
     spacing: 14px;
 
@@ -20,10 +29,56 @@ export component CallsScreen inherits VerticalLayout {
             padding-left: 18px; padding-right: 18px; alignment: space-between;
             HorizontalLayout {
                 spacing: 12px; alignment: center;
-                Text { text: "Voice & Screen Session"; color: MonolithColors.text-primary; font-size: 15px; font-weight: 700; vertical-alignment: center; }
-                Text { text: "● Ready"; color: MonolithColors.online; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                Text { text: "Голос и демонстрация"; color: MonolithColors.text-primary; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+                Text { text: "● " + root.call-status; color: MonolithColors.online; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                Rectangle {
+                    height: 26px;
+                    border-radius: 13px;
+                    background: MonolithColors.violet-soft;
+                    border-width: 1px;
+                    border-color: MonolithColors.violet-border;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        alignment: center;
+                        Text {
+                            text: root.call-timer;
+                            color: MonolithColors.text-primary;
+                            font-size: 12px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
             }
-            Text { text: root.media-backend; color: MonolithColors.violet-active; font-size: 12px; vertical-alignment: center; }
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: center;
+                Rectangle {
+                    height: 28px;
+                    border-radius: 14px;
+                    background: preset-ta.has-hover ? MonolithColors.elevated-hover : MonolithColors.elevated;
+                    border-width: 1px;
+                    border-color: root.screen-sharing ? MonolithColors.violet-border : MonolithColors.border;
+                    preset-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.cycle-screen-preset(); }
+                    }
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        alignment: center;
+                        Text {
+                            text: root.screen-preset;
+                            color: MonolithColors.violet-active;
+                            font-size: 12px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+                Text { text: root.media-backend; color: MonolithColors.text-muted; font-size: 12px; vertical-alignment: center; }
+            }
         }
     }
 
@@ -42,7 +97,84 @@ export component CallsScreen inherits VerticalLayout {
                     Text { text: "BR"; color: #ffffff; font-size: 26px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
                 }
             }
-            Text { text: root.user-name + (root.muted ? " (Muted)" : ""); color: MonolithColors.text-primary; font-size: 15px; font-weight: 600; horizontal-alignment: center; }
+            Text { text: root.user-name + (root.muted ? " (Микрофон выкл.)" : ""); color: MonolithColors.text-primary; font-size: 15px; font-weight: 600; horizontal-alignment: center; }
+            if root.screen-sharing : Text {
+                text: "Демонстрация: " + root.selected-window + " • " + root.screen-preset;
+                color: MonolithColors.violet-active;
+                font-size: 12px;
+                font-weight: 600;
+                horizontal-alignment: center;
+            }
+        }
+    }
+
+    if root.screen-sharing : MonolithIsland {
+        VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: "Источник экрана (" + root.selected-window + ")";
+                    color: MonolithColors.text-primary;
+                    font-size: 13px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    MonolithGhostBtn {
+                        label: root.screen-preset;
+                        active: true;
+                        clicked => { root.cycle-screen-preset(); }
+                    }
+                    MonolithGhostBtn {
+                        label: "Обновить окна";
+                        clicked => { root.refresh-windows(); }
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                MonolithGhostBtn {
+                    label: "Весь экран";
+                    active: root.selected-window == "Весь экран";
+                    clicked => {
+                        root.selected-window = "Весь экран";
+                        root.select-window("Весь экран");
+                    }
+                }
+            }
+            if root.open-windows.length > 0 : VerticalLayout {
+                spacing: 6px;
+                for win in root.open-windows : Rectangle {
+                    height: 32px;
+                    border-radius: 10px;
+                    background: root.selected-window == win ? MonolithColors.violet-soft : (w-ta.has-hover ? MonolithColors.elevated-hover : MonolithColors.elevated);
+                    border-width: 1px;
+                    border-color: root.selected-window == win ? MonolithColors.violet-border : MonolithColors.border;
+                    w-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.selected-window = win;
+                            root.select-window(win);
+                        }
+                    }
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        Text {
+                            text: win;
+                            color: root.selected-window == win ? MonolithColors.text-primary : MonolithColors.text-secondary;
+                            font-size: 12px;
+                            font-weight: root.selected-window == win ? 600 : 500;
+                            overflow: elide;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
         }
     }
 

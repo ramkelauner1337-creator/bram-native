@@ -13,6 +13,10 @@ export component ChatScreen inherits VerticalLayout {
     callback send-message;
     callback start-voice;
     callback attach-file;
+    callback react-message(string, string);
+    callback edit-message(string);
+    callback delete-message(string);
+    callback toggle-members();
 
     spacing: 12px;
 
@@ -52,6 +56,23 @@ export component ChatScreen inherits VerticalLayout {
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: center;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 38px; height: 38px; border-radius: 19px;
+                            background: members-ta.pressed ? MonolithColors.violet-active : (members-ta.has-hover ? MonolithColors.elevated-hover : MonolithColors.elevated);
+                            border-width: 1px;
+                            border-color: members-ta.has-hover ? MonolithColors.violet-border : MonolithColors.border;
+                            animate background, border-color { duration: 180ms; easing: ease-out; }
+                            members-ta := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-members(); } }
+                            MonolithIcon {
+                                x: 10px; y: 10px; size: 18px;
+                                name: "profile";
+                                icon-color: members-ta.has-hover ? MonolithColors.text-primary : MonolithColors.text-secondary;
+                            }
+                        }
+                    }
 
                     VerticalLayout {
                         alignment: center;
@@ -126,7 +147,12 @@ export component ChatScreen inherits VerticalLayout {
                 }
             }
 
-            for m in root.messages : MessageBubble { msg: m; }
+            for m in root.messages : MessageBubble {
+                msg: m;
+                react(id, emoji) => { root.react-message(id, emoji); }
+                edit-msg(id) => { root.edit-message(id); }
+                delete-msg(id) => { root.delete-message(id); }
+            }
         }
     }
 

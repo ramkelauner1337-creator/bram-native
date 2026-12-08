@@ -2,6 +2,7 @@ import { MonolithColors } from "theme/colors.slint";
 import { GlobalRail } from "components/navigation/global_rail.slint";
 import { NoticeBar } from "components/dialogs/notice_bar.slint";
 import { MonolithMessage } from "components/messages/message_bubble.slint";
+import { MemberDrawer, MonolithMemberItem } from "components/panels/member_drawer.slint";
 import { InboxPanel, InboxThread, MonolithFriendItem } from "screens/inbox.slint";
 import { ChatScreen } from "screens/chat.slint";
 import { SpacesScreen, MonolithSpaceItem } from "screens/spaces.slint";
@@ -10,7 +11,7 @@ import { ProfileScreen } from "screens/profile.slint";
 import { SettingsScreen } from "screens/settings.slint";
 import { AuthScreen } from "screens/auth.slint";
 
-export { InboxThread, MonolithFriendItem, MonolithMessage, MonolithSpaceItem }
+export { InboxThread, MonolithFriendItem, MonolithMemberItem, MonolithMessage, MonolithSpaceItem }
 
 export component BramWindow inherits Window {
     title: "Bram — MONOLITH";
@@ -46,19 +47,36 @@ export component BramWindow inherits Window {
 
     in-out property <string> invite-code: "";
     in-out property <string> new-space-name: "";
+    in-out property <string> new-channel-name: "";
     in-out property <string> friend-username: "";
     in-out property <int> inbox-tab: 0;
     in-out property <string> composer-text: "";
     in-out property <string> active-chat-title: "общий";
+    in-out property <bool> show-members: false;
     in-out property <string> p2p-fingerprint: "не задана";
     in-out property <string> migration-state: "Idle";
     in-out property <string> media-backend: "NVENC 1080p60";
+
+    // Calls & Screen Share
+    in-out property <string> call-timer: "00:00";
+    in-out property <string> call-status: "Готов к звонку";
+    in-out property <string> screen-preset: "720p · 30 FPS (для игр)";
+    in property <[string]> open-windows: [];
+    in-out property <string> selected-window: "Весь экран";
+
+    // Settings: Devices, 2FA & Diagnostics
+    in-out property <string> input-device: "По умолчанию";
+    in-out property <string> output-device: "По умолчанию";
+    in-out property <string> mfa-secret: "";
+    in-out property <string> mfa-code: "";
+    in-out property <string> diag-report: "";
 
     in property <[InboxThread]> threads: [
         { id: "general", name: "общий", initials: "#", preview: "Добро пожаловать в MONOLITH", time: "сейчас", online: true },
     ];
     in property <[InboxThread]> dm-threads: [];
     in property <[MonolithFriendItem]> friends: [];
+    in property <[MonolithMemberItem]> members: [];
     in property <[MonolithSpaceItem]> spaces: [];
     in property <[MonolithMessage]> messages: [];
 
@@ -67,9 +85,17 @@ export component BramWindow inherits Window {
     callback auth-telegram();
     callback sign-out();
     callback send-message();
+    callback react-message(string, string);
+    callback edit-message(string);
+    callback delete-message(string);
+    callback toggle-members();
+    callback kick-member(string);
     callback select-space(string);
     callback join-space();
     callback create-space();
+    callback create-channel(string, string);
+    callback create-invite(string);
+    callback leave-space(string);
     callback save-profile();
     callback select-thread(string);
     callback select-dm(string);
@@ -81,6 +107,13 @@ export component BramWindow inherits Window {
     callback attach-file();
     callback join-voice();
     callback leave-voice();
+    callback cycle-screen-preset();
+    callback refresh-windows();
+    callback select-window(string);
+    callback refresh-devices();
+    callback enroll-mfa();
+    callback verify-mfa();
+    callback run-diagnostics();
     callback generate-p2p-identity();
     callback dismiss-banner();
     callback install-update();
@@ -96,7 +129,7 @@ export component BramWindow inherits Window {
             select-route(r) => {
                 if (r == 5) {
                     root.route = 4;
-                    root.settings-tab = 2;
+                    root.settings-tab = 0;
                 } else {
                     root.route = r;
                 }
@@ -161,6 +194,15 @@ export component BramWindow inherits Window {
                                 root.join-voice();
                             }
                             attach-file => { root.attach-file(); }
+                            react-message(id, emoji) => { root.react-message(id, emoji); }
+                            edit-message(id) => { root.edit-message(id); }
+                            delete-message(id) => { root.delete-message(id); }
+                            toggle-members => { root.toggle-members(); }
+                        }
+
+                        if root.show-members : MemberDrawer {
+                            members: root.members;
+                            kick-member(uid) => { root.kick-member(uid); }
                         }
                     }
                 }
@@ -179,9 +221,13 @@ export component BramWindow inherits Window {
                         spaces: root.spaces;
                         invite-code <=> root.invite-code;
                         new-space-name <=> root.new-space-name;
+                        new-channel-name <=> root.new-channel-name;
                         select-space(id) => { root.select-space(id); }
                         join-space => { root.join-space(); }
                         create-space => { root.create-space(); }
+                        create-channel(srv, name) => { root.create-channel(srv, name); }
+                        create-invite(srv) => { root.create-invite(srv); }
+                        leave-space(srv) => { root.leave-space(srv); }
                     }
                 }
 
@@ -198,10 +244,18 @@ export component BramWindow inherits Window {
                     CallsScreen {
                         user-name: root.user-name;
                         media-backend: root.media-backend;
+                        call-timer: root.call-timer;
+                        call-status: root.call-status;
+                        screen-preset: root.screen-preset;
+                        open-windows: root.open-windows;
+                        selected-window <=> root.selected-window;
                         muted <=> root.muted;
                         deafened <=> root.deafened;
                         camera-on <=> root.camera-on;
                         screen-sharing <=> root.screen-sharing;
+                        cycle-screen-preset => { root.cycle-screen-preset(); }
+                        refresh-windows => { root.refresh-windows(); }
+                        select-window(win) => { root.select-window(win); }
                         hangup => {
                             root.leave-voice();
                             root.route = 0;
@@ -245,6 +299,15 @@ export component BramWindow inherits Window {
                         user-name: root.user-name;
                         media-backend: root.media-backend;
                         ptt-enabled <=> root.ptt-enabled;
+                        input-device: root.input-device;
+                        output-device: root.output-device;
+                        mfa-secret: root.mfa-secret;
+                        mfa-code <=> root.mfa-code;
+                        diag-report: root.diag-report;
+                        refresh-devices => { root.refresh-devices(); }
+                        enroll-mfa => { root.enroll-mfa(); }
+                        verify-mfa => { root.verify-mfa(); }
+                        run-diagnostics => { root.run-diagnostics(); }
                         sign-out => { root.sign-out(); }
                     }
                 }

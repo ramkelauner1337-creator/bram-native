@@ -8,6 +8,19 @@ export component SettingsScreen inherits VerticalLayout {
     in property <string> media-backend: "NVENC 1080p60";
     in-out property <bool> ptt-enabled: false;
 
+    // Tab 1: Audio devices
+    in property <string> input-device: "По умолчанию";
+    in property <string> output-device: "По умолчанию";
+    callback refresh-devices();
+
+    // Tab 2: Security (2FA TOTP) & Network Diagnostics
+    in property <string> mfa-secret: "";
+    in-out property <string> mfa-code: "";
+    in property <string> diag-report: "";
+    callback enroll-mfa();
+    callback verify-mfa();
+    callback run-diagnostics();
+
     callback sign-out;
 
     spacing: 16px;
@@ -18,7 +31,8 @@ export component SettingsScreen inherits VerticalLayout {
         alignment: start;
         MonolithGhostBtn { label: "Аккаунт"; active: root.tab == 0; clicked => { root.tab = 0; } }
         MonolithGhostBtn { label: "Звук и видео"; active: root.tab == 1; clicked => { root.tab = 1; } }
-        MonolithGhostBtn { label: "О приложении"; active: root.tab == 2; clicked => { root.tab = 2; } }
+        MonolithGhostBtn { label: "Безопасность & Сеть"; active: root.tab == 2; clicked => { root.tab = 2; } }
+        MonolithGhostBtn { label: "О приложении"; active: root.tab == 3; clicked => { root.tab = 3; } }
     }
 
     if root.tab == 0 : MonolithIsland {
@@ -41,8 +55,16 @@ export component SettingsScreen inherits VerticalLayout {
             spacing: 12px;
             Text { text: "Звук, видео и демонстрация экрана"; color: MonolithColors.text-primary; font-size: 15px; font-weight: 700; }
             Text { text: "Кодировщик: " + root.media-backend; color: MonolithColors.text-secondary; font-size: 13px; }
+            Rectangle { height: 1px; background: MonolithColors.border-subtle; }
+            Text { text: "Микрофон (ввод): " + root.input-device; color: MonolithColors.text-secondary; font-size: 13px; }
+            Text { text: "Динамики (вывод): " + root.output-device; color: MonolithColors.text-secondary; font-size: 13px; }
             HorizontalLayout {
+                spacing: 10px;
                 alignment: start;
+                MonolithGhostBtn {
+                    label: "Обновить устройства";
+                    clicked => { root.refresh-devices(); }
+                }
                 MonolithGhostBtn {
                     label: root.ptt-enabled ? "Push-to-Talk: Вкл" : "Push-to-Talk: Выкл";
                     active: root.ptt-enabled;
@@ -52,12 +74,134 @@ export component SettingsScreen inherits VerticalLayout {
         }
     }
 
-    if root.tab == 2 : MonolithIsland {
+    if root.tab == 2 : VerticalLayout {
+        spacing: 14px;
+
+        MonolithIsland {
+            VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                Text { text: "Двухфакторная аутентификация (2FA / TOTP)"; color: MonolithColors.text-primary; font-size: 15px; font-weight: 700; }
+                Text {
+                    text: "Защитите аккаунт с помощью приложения-аутентификатора (Google Authenticator, 1Password, Aegis).";
+                    color: MonolithColors.text-secondary;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    MonolithPrimaryBtn {
+                        label: "Настроить 2FA (TOTP)";
+                        clicked => { root.enroll-mfa(); }
+                    }
+                }
+                if root.mfa-secret != "" : VerticalLayout {
+                    spacing: 10px;
+                    Rectangle {
+                        border-radius: 12px;
+                        background: MonolithColors.input-bg;
+                        border-width: 1px;
+                        border-color: MonolithColors.violet-border;
+                        VerticalLayout {
+                            padding: 12px;
+                            spacing: 4px;
+                            Text { text: "Секретный ключ TOTP:"; color: MonolithColors.text-muted; font-size: 11px; }
+                            Text {
+                                text: root.mfa-secret;
+                                color: MonolithColors.violet-active;
+                                font-size: 13px;
+                                font-weight: 700;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Rectangle {
+                            width: 180px;
+                            height: 38px;
+                            border-radius: 10px;
+                            background: MonolithColors.input-bg;
+                            border-width: 1px;
+                            border-color: mfa-inp.has-focus ? MonolithColors.violet : MonolithColors.border;
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    clip: true;
+                                    if root.mfa-code == "" : Text {
+                                        x: 0px; width: 100%; height: 100%;
+                                        text: "Код из 6 цифр";
+                                        color: MonolithColors.text-muted;
+                                        font-size: 13px;
+                                        vertical-alignment: center;
+                                    }
+                                    mfa-inp := TextInput {
+                                        x: 0px; width: 100%; height: 100%;
+                                        text <=> root.mfa-code;
+                                        color: MonolithColors.text-primary;
+                                        font-size: 13px;
+                                        single-line: true;
+                                        vertical-alignment: center;
+                                        accepted => { root.verify-mfa(); }
+                                    }
+                                }
+                            }
+                        }
+                        MonolithPrimaryBtn {
+                            label: "Подтвердить";
+                            clicked => { root.verify-mfa(); }
+                        }
+                    }
+                }
+            }
+        }
+
+        MonolithIsland {
+            VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                Text { text: "Диагностика сети"; color: MonolithColors.text-primary; font-size: 15px; font-weight: 700; }
+                Text {
+                    text: "Проверка соединения с интернетом, DNS, Supabase Auth и Realtime WebSocket (без передачи ключей и токенов).";
+                    color: MonolithColors.text-secondary;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    MonolithGhostBtn {
+                        label: "Запустить диагностику сети";
+                        active: true;
+                        clicked => { root.run-diagnostics(); }
+                    }
+                }
+                if root.diag-report != "" : Rectangle {
+                    border-radius: 12px;
+                    background: MonolithColors.input-bg;
+                    border-width: 1px;
+                    border-color: MonolithColors.border;
+                    VerticalLayout {
+                        padding: 12px;
+                        Text {
+                            text: root.diag-report;
+                            color: MonolithColors.text-primary;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.tab == 3 : MonolithIsland {
         VerticalLayout {
             padding: 20px;
             spacing: 10px;
             Text { text: "Bram Native — MONOLITH"; color: MonolithColors.text-primary; font-size: 16px; font-weight: 700; }
-            Text { text: "Версия 0.2.10 • Нативный клиент Windows 11 x64 (Rust + Slint)"; color: MonolithColors.text-secondary; font-size: 13px; }
+            Text { text: "Версия 0.5.0 • Нативный клиент Windows 11 x64 (Rust + Slint)"; color: MonolithColors.text-secondary; font-size: 13px; }
             Rectangle { height: 1px; background: MonolithColors.border-subtle; }
             Text { text: "Made with Slint (v1.19.1) — Royalty-Free Desktop License"; color: MonolithColors.violet-active; font-size: 12px; font-weight: 600; }
         }

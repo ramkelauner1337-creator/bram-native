@@ -1,0 +1,235 @@
+import { ScrollView } from "std-widgets.slint";
+import { MonolithColors } from "../../theme/colors.slint";
+import { MonolithSpace } from "../../theme/spacing.slint";
+import { MonolithMotion } from "../../theme/motion.slint";
+
+export struct MonolithMemberItem {
+    user-id: string,
+    name: string,
+    initials: string,
+    role: string,
+    online: bool,
+}
+
+export component MemberDrawer inherits Rectangle {
+    in property <[MonolithMemberItem]> members: [];
+    in property <string> title: "Участники";
+    in property <bool> can-moderate: true;
+    callback kick-member(string);
+
+    width: 240px;
+    border-radius: MonolithSpace.radius-lg;
+    background: MonolithColors.graphite;
+    border-width: 1px;
+    border-color: MonolithColors.border;
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: #00000066;
+    clip: true;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+
+        // Drawer header
+        HorizontalLayout {
+            alignment: space-between;
+            spacing: 8px;
+
+            Text {
+                text: root.title;
+                color: MonolithColors.text-primary;
+                font-size: 13.5px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+
+            Rectangle {
+                height: 22px;
+                border-radius: 11px;
+                background: MonolithColors.elevated;
+                border-width: 1px;
+                border-color: MonolithColors.border;
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    alignment: center;
+                    Text {
+                        text: root.members.length;
+                        color: MonolithColors.text-secondary;
+                        font-size: 11px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: MonolithColors.border-subtle;
+        }
+
+        // Scrollable member list
+        ScrollView {
+            vertical-stretch: 1;
+
+            VerticalLayout {
+                spacing: 6px;
+                alignment: start;
+
+                if root.members.length == 0 : Text {
+                    text: "Нет участников";
+                    color: MonolithColors.text-muted;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                }
+
+                for m in root.members : Rectangle {
+                    height: 52px;
+                    border-radius: MonolithSpace.radius-md;
+                    background: MonolithColors.elevated;
+                    border-width: 1px;
+                    border-color: MonolithColors.border-subtle;
+
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 8px;
+                        spacing: 9px;
+                        alignment: space-between;
+
+                        HorizontalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 9px;
+
+                            // Avatar + online dot
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 32px;
+                                    height: 32px;
+                                    border-radius: 16px;
+                                    background: m.role == "owner"
+                                        ? @linear-gradient(135deg, #F59E0B 0%, #B45309 100%)
+                                        : (m.role == "admin" || m.role == "moderator"
+                                            ? @linear-gradient(135deg, #9B75F8 0%, #6D28D9 100%)
+                                            : MonolithColors.elevated-hover);
+                                    border-width: 1px;
+                                    border-color: m.role == "owner"
+                                        ? MonolithColors.warning
+                                        : (m.role == "admin" ? MonolithColors.violet-active : MonolithColors.border);
+
+                                    Text {
+                                        text: m.initials;
+                                        color: #ffffff;
+                                        font-size: 11px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+
+                                    Rectangle {
+                                        x: 22px;
+                                        y: 22px;
+                                        width: 10px;
+                                        height: 10px;
+                                        border-radius: 5px;
+                                        background: m.online ? MonolithColors.online : MonolithColors.text-muted;
+                                        border-width: 2px;
+                                        border-color: MonolithColors.elevated;
+                                    }
+                                }
+                            }
+
+                            // Name + Role badge
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 3px;
+
+                                Text {
+                                    text: m.name;
+                                    color: m.online ? MonolithColors.text-primary : MonolithColors.text-secondary;
+                                    font-size: 12.5px;
+                                    font-weight: 600;
+                                    overflow: elide;
+                                }
+
+                                HorizontalLayout {
+                                    alignment: start;
+                                    Rectangle {
+                                        height: 16px;
+                                        border-radius: 8px;
+                                        background: m.role == "owner"
+                                            ? #F59E0B26
+                                            : (m.role == "admin"
+                                                ? MonolithColors.violet-soft
+                                                : (m.role == "moderator" ? #38BDF826 : #6E687C22));
+                                        border-width: 1px;
+                                        border-color: m.role == "owner"
+                                            ? #F59E0B55
+                                            : (m.role == "admin"
+                                                ? MonolithColors.violet-border
+                                                : (m.role == "moderator" ? #38BDF855 : MonolithColors.border-subtle));
+
+                                        HorizontalLayout {
+                                            padding-left: 6px;
+                                            padding-right: 6px;
+                                            alignment: center;
+                                            Text {
+                                                text: m.role == "owner"
+                                                    ? "OWNER"
+                                                    : (m.role == "admin"
+                                                        ? "ADMIN"
+                                                        : (m.role == "moderator" ? "MOD" : "MEMBER"));
+                                                color: m.role == "owner"
+                                                    ? MonolithColors.warning
+                                                    : (m.role == "admin"
+                                                        ? MonolithColors.violet-active
+                                                        : (m.role == "moderator" ? #38BDF8 : MonolithColors.text-muted));
+                                                font-size: 9px;
+                                                font-weight: 700;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Kick button (hidden for owner)
+                        if root.can-moderate && m.role != "owner" : VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 26px;
+                                height: 26px;
+                                border-radius: 13px;
+                                background: kick-ta.pressed
+                                    ? #DC2626
+                                    : (kick-ta.has-hover ? MonolithColors.danger : MonolithColors.elevated-hover);
+                                border-width: 1px;
+                                border-color: kick-ta.has-hover ? MonolithColors.danger : MonolithColors.border;
+                                animate background, border-color { duration: MonolithMotion.fast; easing: ease-out; }
+
+                                kick-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.kick-member(m.user-id); }
+                                }
+
+                                Text {
+                                    text: "×";
+                                    color: kick-ta.has-hover ? #ffffff : MonolithColors.text-secondary;
+                                    font-size: 13px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
