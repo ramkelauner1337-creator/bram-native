@@ -23,6 +23,12 @@ pub fn run() -> Result<(), slint::PlatformError> {
     if let Ok(cfg) = SupabaseConfig::from_env() {
         ui.set_supabase_url(cfg.url.into());
         ui.set_supabase_key(cfg.anon_key.into());
+    } else if let (Some(url), Some(key)) = (
+        option_env!("VITE_SUPABASE_URL"),
+        option_env!("VITE_SUPABASE_PUBLISHABLE_KEY"),
+    ) {
+        ui.set_supabase_url(url.into());
+        ui.set_supabase_key(key.into());
     }
 
     let store = SecureStore::default_native();
