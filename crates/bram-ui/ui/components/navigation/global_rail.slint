@@ -29,10 +29,13 @@ component RailItem inherits Rectangle {
         spacing: 12px;
         alignment: root.expanded ? start : center;
 
-        MonolithIcon {
-            name: root.icon;
-            size: 18px;
-            icon-color: active ? #ffffff : (ta.has-hover ? MonolithColors.text-primary : MonolithColors.text-secondary);
+        VerticalLayout {
+            alignment: center;
+            MonolithIcon {
+                name: root.icon;
+                size: 18px;
+                icon-color: active ? #ffffff : (ta.has-hover ? MonolithColors.text-primary : MonolithColors.text-secondary);
+            }
         }
 
         if root.expanded : Text {

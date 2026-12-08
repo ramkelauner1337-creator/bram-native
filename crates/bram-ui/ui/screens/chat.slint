@@ -31,11 +31,14 @@ export component ChatScreen inherits VerticalLayout {
                 HorizontalLayout {
                     spacing: 12px;
                     alignment: center;
-                    Rectangle {
-                        width: 38px; height: 38px; border-radius: 19px;
-                        background: @linear-gradient(135deg, #2D2250 0%, #1B1630 100%);
-                        border-width: 1px; border-color: MonolithColors.violet-border;
-                        Text { text: "#"; color: MonolithColors.violet-active; font-size: 16px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 38px; height: 38px; border-radius: 19px;
+                            background: @linear-gradient(135deg, #2D2250 0%, #1B1630 100%);
+                            border-width: 1px; border-color: MonolithColors.violet-border;
+                            Text { text: "#"; color: MonolithColors.violet-active; font-size: 16px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+                        }
                     }
                     VerticalLayout {
                         alignment: center;
@@ -49,20 +52,22 @@ export component ChatScreen inherits VerticalLayout {
                     spacing: 8px;
                     alignment: center;
 
-                    // Animated Voice Call button
-                    Rectangle {
-                        width: 38px; height: 38px; border-radius: 19px;
-                        background: vc-ta.pressed ? MonolithColors.violet-active : (vc-ta.has-hover ? MonolithColors.violet : MonolithColors.elevated);
-                        border-width: 1px;
-                        border-color: vc-ta.has-hover ? MonolithColors.violet-active : MonolithColors.border;
-                        drop-shadow-blur: vc-ta.has-hover ? 16px : 0px;
-                        drop-shadow-color: #8B5CF655;
-                        animate background, border-color, drop-shadow-blur { duration: 180ms; easing: ease-out; }
-                        vc-ta := TouchArea { mouse-cursor: pointer; clicked => { root.start-voice(); } }
-                        MonolithIcon {
-                            x: 10px; y: 10px; size: 18px;
-                            name: "calls";
-                            icon-color: vc-ta.has-hover ? #ffffff : MonolithColors.text-secondary;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 38px; height: 38px; border-radius: 19px;
+                            background: vc-ta.pressed ? MonolithColors.violet-active : (vc-ta.has-hover ? MonolithColors.violet : MonolithColors.elevated);
+                            border-width: 1px;
+                            border-color: vc-ta.has-hover ? MonolithColors.violet-active : MonolithColors.border;
+                            drop-shadow-blur: vc-ta.has-hover ? 16px : 0px;
+                            drop-shadow-color: #8B5CF655;
+                            animate background, border-color, drop-shadow-blur { duration: 180ms; easing: ease-out; }
+                            vc-ta := TouchArea { mouse-cursor: pointer; clicked => { root.start-voice(); } }
+                            MonolithIcon {
+                                x: 10px; y: 10px; size: 18px;
+                                name: "calls";
+                                icon-color: vc-ta.has-hover ? #ffffff : MonolithColors.text-secondary;
+                            }
                         }
                     }
                 }
@@ -74,20 +79,48 @@ export component ChatScreen inherits VerticalLayout {
     ScrollView {
         vertical-stretch: 1;
         VerticalLayout {
-            padding: 12px;
-            spacing: 12px;
-            alignment: end;
+            padding: 16px;
+            spacing: 14px;
+            alignment: root.messages.length == 0 ? center : end;
 
             if root.messages.length == 0 : HorizontalLayout {
                 alignment: center;
                 Rectangle {
-                    border-radius: 999px;
-                    background: MonolithColors.elevated;
+                    width: 420px;
+                    border-radius: 22px;
+                    background: @linear-gradient(180deg, #161422 0%, #111019 100%);
                     border-width: 1px;
                     border-color: MonolithColors.border;
-                    HorizontalLayout {
-                        padding-left: 16px; padding-right: 16px; padding-top: 6px; padding-bottom: 6px;
-                        Text { text: "Начало канала #" + root.title; color: MonolithColors.text-secondary; font-size: 12px; }
+
+                    VerticalLayout {
+                        padding: 24px;
+                        spacing: 10px;
+                        alignment: center;
+
+                        HorizontalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 52px; height: 52px; border-radius: 26px;
+                                background: @linear-gradient(135deg, #8B5CF633 0%, #6D28D922 100%);
+                                border-width: 1px; border-color: MonolithColors.violet-border;
+                                Text { text: "#"; color: MonolithColors.violet-active; font-size: 22px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+                            }
+                        }
+
+                        Text {
+                            text: "Добро пожаловать в #" + root.title;
+                            color: MonolithColors.text-primary;
+                            font-size: 16px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                        }
+                        Text {
+                            text: "Сообщения защищены сквозным шифрованием Ed25519 + ML-DSA-65. Напишите первое сообщение ниже.";
+                            color: MonolithColors.text-secondary;
+                            font-size: 12.5px;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
                     }
                 }
             }
@@ -96,35 +129,33 @@ export component ChatScreen inherits VerticalLayout {
         }
     }
 
-    // Floating Rounded Composer Capsule with animated focus glow
+    // Two-row Floating Rounded Composer Capsule (Reference 1)
     Rectangle {
-        height: 60px;
-        border-radius: 18px;
+        height: 92px;
+        border-radius: 20px;
         background: MonolithColors.graphite;
         border-width: 1px;
         border-color: composer-input.has-focus ? MonolithColors.violet : MonolithColors.border;
-        drop-shadow-blur: composer-input.has-focus ? 20px : 8px;
+        drop-shadow-blur: composer-input.has-focus ? 22px : 8px;
         drop-shadow-color: composer-input.has-focus ? #8B5CF644 : #00000044;
 
         animate border-color, drop-shadow-blur, drop-shadow-color { duration: 200ms; easing: ease-out; }
 
-        HorizontalLayout {
+        VerticalLayout {
             padding-left: 18px;
-            padding-right: 10px;
-            padding-top: 8px;
-            padding-bottom: 8px;
-            spacing: 12px;
+            padding-right: 12px;
+            padding-top: 10px;
+            padding-bottom: 10px;
+            spacing: 6px;
 
-            // Custom dark TextInput filling full width
+            // Row 1: Full-width dark TextInput
             Rectangle {
-                horizontal-stretch: 1;
+                height: 32px;
                 background: transparent;
                 clip: true;
 
                 if root.composer-text == "" : Text {
-                    x: 0px;
-                    width: 100%;
-                    height: 100%;
+                    x: 0px; width: 100%; height: 100%;
                     text: "Написать в #" + root.title + "…";
                     color: MonolithColors.text-muted;
                     font-size: 13.5px;
@@ -132,9 +163,7 @@ export component ChatScreen inherits VerticalLayout {
                 }
 
                 composer-input := TextInput {
-                    x: 0px;
-                    width: 100%;
-                    height: 100%;
+                    x: 0px; width: 100%; height: 100%;
                     text <=> root.composer-text;
                     color: MonolithColors.text-primary;
                     font-size: 13.5px;
@@ -144,23 +173,48 @@ export component ChatScreen inherits VerticalLayout {
                 }
             }
 
-            // Animated violet Send button
-            Rectangle {
-                width: 42px; height: 42px; border-radius: 21px;
-                background: send-ta.pressed ? MonolithColors.violet-active : (send-ta.has-hover ? MonolithColors.violet-hover : MonolithColors.violet);
-                drop-shadow-blur: send-ta.has-hover ? 20px : 10px;
-                drop-shadow-color: #8B5CF666;
-                animate background, drop-shadow-blur { duration: 160ms; easing: ease-out; }
+            // Row 2: Subtle toolbar + animated violet Send button
+            HorizontalLayout {
+                alignment: space-between;
 
-                send-ta := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.send-message(); }
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: center;
+
+                    Rectangle {
+                        width: 32px; height: 32px; border-radius: 16px;
+                        background: plus-ta.has-hover ? MonolithColors.elevated-hover : transparent;
+                        animate background { duration: 150ms; }
+                        plus-ta := TouchArea { mouse-cursor: pointer; }
+                        MonolithIcon { x: 8px; y: 8px; size: 16px; name: "plus"; icon-color: plus-ta.has-hover ? MonolithColors.text-primary : MonolithColors.text-muted; }
+                    }
+
+                    Rectangle {
+                        width: 32px; height: 32px; border-radius: 16px;
+                        background: call-ta.has-hover ? MonolithColors.elevated-hover : transparent;
+                        animate background { duration: 150ms; }
+                        call-ta := TouchArea { mouse-cursor: pointer; clicked => { root.start-voice(); } }
+                        MonolithIcon { x: 8px; y: 8px; size: 16px; name: "calls"; icon-color: call-ta.has-hover ? MonolithColors.text-primary : MonolithColors.text-muted; }
+                    }
                 }
 
-                MonolithIcon {
-                    x: 12px; y: 12px; size: 18px;
-                    name: "send";
-                    icon-color: #ffffff;
+                Rectangle {
+                    width: 36px; height: 36px; border-radius: 18px;
+                    background: send-ta.pressed ? MonolithColors.violet-active : (send-ta.has-hover ? MonolithColors.violet-hover : MonolithColors.violet);
+                    drop-shadow-blur: send-ta.has-hover ? 18px : 8px;
+                    drop-shadow-color: #8B5CF666;
+                    animate background, drop-shadow-blur { duration: 160ms; easing: ease-out; }
+
+                    send-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.send-message(); }
+                    }
+
+                    MonolithIcon {
+                        x: 10px; y: 10px; size: 16px;
+                        name: "send";
+                        icon-color: #ffffff;
+                    }
                 }
             }
         }

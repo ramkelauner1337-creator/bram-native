@@ -1,9 +1,9 @@
-import { LineEdit, ScrollView } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { MonolithColors } from "../theme/colors.slint";
 import { MonolithSpace } from "../theme/spacing.slint";
 import { MonolithMotion } from "../theme/motion.slint";
 import { MonolithIsland } from "../components/panels/monolith_panel.slint";
-import { MonolithIconBtn } from "../components/buttons/monolith_button.slint";
+import { MonolithIcon } from "../components/icons/monolith_icon.slint";
 
 export struct InboxThread {
     id: string,
@@ -17,6 +17,7 @@ export struct InboxThread {
 export component InboxPanel inherits VerticalLayout {
     in property <[InboxThread]> threads: [];
     in-out property <string> active-thread-id: "general";
+    in-out property <string> search-query: "";
     in property <string> user-name: "RAMKELAUNER";
     in property <bool> is-authenticated: false;
     callback select-thread(string);
@@ -34,11 +35,71 @@ export component InboxPanel inherits VerticalLayout {
             padding: 14px;
             spacing: 12px;
 
-            // Pill Search + Add Button
+            // Custom Pill Search + Vector Add Button
             HorizontalLayout {
                 spacing: 8px;
-                LineEdit { horizontal-stretch: 1; placeholder-text: "Поиск диалогов…"; }
-                MonolithIconBtn { glyph: "+"; size-px: 36px; clicked => { root.new-chat(); } }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 38px;
+                    border-radius: 19px;
+                    background: MonolithColors.elevated;
+                    border-width: 1px;
+                    border-color: search-input.has-focus ? MonolithColors.violet : MonolithColors.border;
+                    animate border-color { duration: 180ms; easing: ease-out; }
+
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 12px;
+                        spacing: 8px;
+
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            background: transparent;
+                            clip: true;
+
+                            if root.search-query == "" : Text {
+                                x: 0px; width: 100%; height: 100%;
+                                text: "Поиск диалогов…";
+                                color: MonolithColors.text-muted;
+                                font-size: 13px;
+                                vertical-alignment: center;
+                            }
+
+                            search-input := TextInput {
+                                x: 0px; width: 100%; height: 100%;
+                                text <=> root.search-query;
+                                color: MonolithColors.text-primary;
+                                font-size: 13px;
+                                vertical-alignment: center;
+                                single-line: true;
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            MonolithIcon {
+                                name: "search";
+                                size: 15px;
+                                icon-color: search-input.has-focus ? MonolithColors.violet-active : MonolithColors.text-muted;
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    width: 38px; height: 38px; border-radius: 19px;
+                    background: add-ta.pressed ? MonolithColors.violet-active : (add-ta.has-hover ? MonolithColors.elevated-hover : MonolithColors.elevated);
+                    border-width: 1px;
+                    border-color: add-ta.has-hover ? MonolithColors.violet-border : MonolithColors.border;
+                    animate background, border-color { duration: 160ms; easing: ease-out; }
+                    add-ta := TouchArea { mouse-cursor: pointer; clicked => { root.new-chat(); } }
+                    MonolithIcon {
+                        x: 11px; y: 11px; size: 16px;
+                        name: "plus";
+                        icon-color: add-ta.has-hover ? #ffffff : MonolithColors.text-secondary;
+                    }
+                }
             }
 
             ScrollView {
@@ -48,14 +109,15 @@ export component InboxPanel inherits VerticalLayout {
                     alignment: start;
 
                     for t in root.threads : Rectangle {
-                        height: 58px;
-                        border-radius: 29px;
-                        background: root.active-thread-id == t.id ? MonolithColors.elevated-hover : (ta.has-hover ? MonolithColors.elevated : transparent);
+                        height: 60px;
+                        border-radius: 30px;
+                        background: root.active-thread-id == t.id ? #221E33 : (ta.has-hover ? MonolithColors.elevated : transparent);
                         border-width: root.active-thread-id == t.id ? 1px : 0px;
                         border-color: MonolithColors.violet-border;
-                        animate background { duration: MonolithMotion.fast; }
+                        animate background, border-color { duration: MonolithMotion.fast; easing: ease-out; }
 
                         ta := TouchArea {
+                            mouse-cursor: pointer;
                             clicked => {
                                 root.active-thread-id = t.id;
                                 root.select-thread(t.id);
@@ -66,13 +128,15 @@ export component InboxPanel inherits VerticalLayout {
                             padding-left: 10px;
                             padding-right: 14px;
                             spacing: 12px;
-                            alignment: start;
 
-                            Rectangle {
-                                width: 40px; height: 40px; border-radius: 20px;
-                                background: root.active-thread-id == t.id ? MonolithColors.violet : MonolithColors.elevated;
-                                border-width: 1px; border-color: MonolithColors.border;
-                                Text { text: t.initials; color: #ffffff; font-size: 13px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 42px; height: 42px; border-radius: 21px;
+                                    background: root.active-thread-id == t.id ? @linear-gradient(135deg, #9B75F8 0%, #6D28D9 100%) : MonolithColors.elevated;
+                                    border-width: 1px; border-color: root.active-thread-id == t.id ? MonolithColors.violet-active : MonolithColors.border;
+                                    Text { text: t.initials; color: #ffffff; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                }
                             }
 
                             VerticalLayout {
@@ -84,6 +148,24 @@ export component InboxPanel inherits VerticalLayout {
                             }
                         }
                     }
+
+                    if !root.is-authenticated : Rectangle {
+                        height: 76px;
+                        border-radius: 16px;
+                        background: #171424;
+                        border-width: 1px;
+                        border-color: MonolithColors.border;
+
+                        login-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-settings(); } }
+
+                        VerticalLayout {
+                            padding: 12px;
+                            spacing: 4px;
+                            alignment: center;
+                            Text { text: "Подключить Supabase"; color: MonolithColors.violet-active; font-size: 13px; font-weight: 700; }
+                            Text { text: "Войдите, чтобы загрузить серверы и чаты"; color: MonolithColors.text-secondary; font-size: 11px; wrap: word-wrap; }
+                        }
+                    }
                 }
             }
         }
@@ -91,7 +173,7 @@ export component InboxPanel inherits VerticalLayout {
 
     // Separate Floating User Identity Island (Reference 1)
     MonolithIsland {
-        height: 66px;
+        height: 68px;
 
         HorizontalLayout {
             padding-left: 14px;
@@ -102,13 +184,17 @@ export component InboxPanel inherits VerticalLayout {
             HorizontalLayout {
                 spacing: 10px;
                 alignment: center;
-                Rectangle {
-                    width: 38px; height: 38px; border-radius: 19px;
-                    background: MonolithColors.violet;
-                    Text { text: "BR"; color: #ffffff; font-size: 13px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 40px; height: 40px; border-radius: 20px;
+                        background: @linear-gradient(135deg, #9B75F8 0%, #6D28D9 100%);
+                        Text { text: "BR"; color: #ffffff; font-size: 13px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+                    }
                 }
                 VerticalLayout {
                     alignment: center;
+                    spacing: 1px;
                     Text { text: root.user-name; color: MonolithColors.text-primary; font-size: 13px; font-weight: 700; }
                     Text {
                         text: root.is-authenticated ? "● Online" : "● Offline";
@@ -118,7 +204,21 @@ export component InboxPanel inherits VerticalLayout {
                 }
             }
 
-            MonolithIconBtn { glyph: "S"; size-px: 34px; clicked => { root.open-settings(); } }
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 36px; height: 36px; border-radius: 18px;
+                    background: set-ta.has-hover ? MonolithColors.elevated-hover : MonolithColors.elevated;
+                    border-width: 1px; border-color: set-ta.has-hover ? MonolithColors.violet-border : MonolithColors.border;
+                    animate background, border-color { duration: 160ms; easing: ease-out; }
+                    set-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-settings(); } }
+                    MonolithIcon {
+                        x: 10px; y: 10px; size: 16px;
+                        name: "settings";
+                        icon-color: set-ta.has-hover ? #ffffff : MonolithColors.text-secondary;
+                    }
+                }
+            }
         }
     }
 }
