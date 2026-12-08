@@ -8,7 +8,7 @@ use slint::{Model, ModelRc, VecModel};
 
 slint::include_modules!();
 
-const APP_VERSION: &str = "0.2.9";
+const APP_VERSION: &str = "0.2.10";
 
 #[derive(Default)]
 struct BackendState {

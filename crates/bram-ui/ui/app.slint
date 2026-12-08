@@ -208,16 +208,9 @@ export component BramWindow inherits Window {
 
                     SettingsScreen {
                         tab <=> root.settings-tab;
-                        p2p-fingerprint: root.p2p-fingerprint;
-                        migration-state: root.migration-state;
+                        user-name: root.user-name;
                         media-backend: root.media-backend;
                         ptt-enabled <=> root.ptt-enabled;
-                        supabase-url <=> root.supabase-url;
-                        supabase-key <=> root.supabase-key;
-                        auth-email <=> root.auth-email;
-                        auth-password <=> root.auth-password;
-                        generate-p2p => { root.generate-p2p-identity(); }
-                        submit-auth => { root.submit-auth(); }
                         sign-out => { root.sign-out(); }
                     }
                 }
