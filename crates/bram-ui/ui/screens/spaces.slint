@@ -12,8 +12,10 @@ export struct MonolithSpaceItem {
 export component SpacesScreen inherits VerticalLayout {
     in property <[MonolithSpaceItem]> spaces: [];
     in-out property <string> invite-code: "";
+    in-out property <string> new-space-name: "";
     callback select-space(string);
     callback join-space;
+    callback create-space;
 
     spacing: 14px;
 
@@ -22,8 +24,10 @@ export component SpacesScreen inherits VerticalLayout {
         Text { text: "Spaces"; color: MonolithColors.text-primary; font-size: 22px; font-weight: 700; vertical-alignment: center; }
         HorizontalLayout {
             spacing: 10px;
-            LineEdit { width: 260px; text <=> root.invite-code; placeholder-text: "bram://invite/..."; }
-            MonolithPrimaryBtn { label: "Присоединиться"; clicked => { root.join-space(); } }
+            LineEdit { width: 180px; text <=> root.new-space-name; placeholder-text: "Новый Space…"; }
+            MonolithPrimaryBtn { label: "Создать"; clicked => { root.create-space(); } }
+            LineEdit { width: 200px; text <=> root.invite-code; placeholder-text: "Код приглашения…"; }
+            MonolithPrimaryBtn { label: "Войти по коду"; clicked => { root.join-space(); } }
         }
     }
 

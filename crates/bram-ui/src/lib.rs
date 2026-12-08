@@ -8,7 +8,7 @@ use slint::{Model, ModelRc, VecModel};
 
 slint::include_modules!();
 
-const APP_VERSION: &str = "0.2.10";
+const APP_VERSION: &str = "0.2.11";
 
 #[derive(Default)]
 struct BackendState {
@@ -52,7 +52,87 @@ pub fn run() -> Result<(), slint::PlatformError> {
         if let Some(uid) = &saved.user_id {
             ui.set_user_name(uid.clone().into());
         }
-        state.lock().unwrap().session = Some(saved);
+        state.lock().unwrap().session = Some(saved.clone());
+
+        // Automatically bootstrap servers, channels, and messages for the restored DPAPI session
+        let weak_boot = ui.as_weak();
+        let state_boot = Arc::clone(&state);
+        let url_boot = ui.get_supabase_url().to_string();
+        let key_boot = ui.get_supabase_key().to_string();
+        rt.spawn(async move {
+            let Ok(cfg) = SupabaseConfig::new(url_boot, key_boot) else {
+                return;
+            };
+            let Ok(rest) = SupabaseRestClient::new(cfg) else {
+                return;
+            };
+            let servers = rest
+                .fetch_servers(&saved.access_token)
+                .await
+                .unwrap_or_default();
+            let mut first_ch_id: Option<String> = None;
+            let mut first_ch_name = "общий".to_string();
+            let mut channels_ui: Vec<InboxThread> = Vec::new();
+            let mut msgs = Vec::new();
+            if let Some(first_srv) = servers.first()
+                && let Ok(channels) = rest
+                    .fetch_channels(&saved.access_token, &first_srv.id)
+                    .await
+            {
+                channels_ui = channels
+                    .iter()
+                    .map(|c| InboxThread {
+                        id: c.id.clone().into(),
+                        name: c.name.clone().into(),
+                        initials: "#".into(),
+                        preview: first_srv.name.clone().into(),
+                        time: "сейчас".into(),
+                        online: true,
+                    })
+                    .collect();
+                if let Some(ch) = channels.first() {
+                    first_ch_id = Some(ch.id.clone());
+                    first_ch_name = ch.name.clone();
+                    msgs = rest
+                        .fetch_messages(&saved.access_token, &ch.id, 50)
+                        .await
+                        .unwrap_or_default();
+                }
+            }
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(w) = weak_boot.upgrade() {
+                    let ui_spaces: Vec<MonolithSpaceItem> = servers
+                        .into_iter()
+                        .map(|s| MonolithSpaceItem {
+                            id: s.id.into(),
+                            name: s.name.into(),
+                            initials: s.initials.into(),
+                        })
+                        .collect();
+                    w.set_spaces(ModelRc::new(VecModel::from(ui_spaces)));
+                    if !channels_ui.is_empty() {
+                        w.set_threads(ModelRc::new(VecModel::from(channels_ui)));
+                    }
+                    state_boot.lock().unwrap().active_channel_id = first_ch_id;
+                    w.set_active_chat_title(first_ch_name.into());
+                    let ui_msgs: Vec<MonolithMessage> = msgs
+                        .into_iter()
+                        .map(|m| {
+                            let initials: String =
+                                m.author.chars().take(2).collect::<String>().to_uppercase();
+                            MonolithMessage {
+                                author: m.author.into(),
+                                initials: initials.into(),
+                                timestamp: m.timestamp.into(),
+                                content: m.content.into(),
+                                outgoing: false,
+                            }
+                        })
+                        .collect();
+                    w.set_messages(ModelRc::new(VecModel::from(ui_msgs)));
+                }
+            });
+        });
     }
 
     let mig_state = MigrationJournal::load(&store)
@@ -690,6 +770,216 @@ pub fn run() -> Result<(), slint::PlatformError> {
                     }
                 });
             });
+        });
+    }
+
+    // Create Space (real Supabase RPC create_server)
+    {
+        let weak = ui.as_weak();
+        let rt = Arc::clone(&rt);
+        let state = Arc::clone(&state);
+        ui.on_create_space(move || {
+            let Some(w) = weak.upgrade() else { return };
+            let name = w.get_new_space_name().to_string();
+            if name.trim().is_empty() {
+                w.set_status_banner("Введите название нового Space.".into());
+                return;
+            }
+            let Some(sess) = state.lock().unwrap().session.clone() else {
+                w.set_status_banner("Сначала войдите в аккаунт.".into());
+                return;
+            };
+            let Ok(cfg) = SupabaseConfig::new(
+                w.get_supabase_url().to_string(),
+                w.get_supabase_key().to_string(),
+            ) else {
+                return;
+            };
+            w.set_new_space_name("".into());
+            let weak_cb = weak.clone();
+            rt.spawn(async move {
+                let res = async {
+                    let rest = SupabaseRestClient::new(cfg)?;
+                    let _new_id = rest.create_server(&sess.access_token, name.trim()).await?;
+                    rest.fetch_servers(&sess.access_token).await
+                }
+                .await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(w) = weak_cb.upgrade() {
+                        match res {
+                            Ok(servers) => {
+                                let ui_spaces: Vec<MonolithSpaceItem> = servers
+                                    .into_iter()
+                                    .map(|s| MonolithSpaceItem {
+                                        id: s.id.into(),
+                                        name: s.name.into(),
+                                        initials: s.initials.into(),
+                                    })
+                                    .collect();
+                                w.set_spaces(ModelRc::new(VecModel::from(ui_spaces)));
+                                w.set_status_banner("Новый Space создан!".into());
+                            }
+                            Err(e) => {
+                                w.set_status_banner(format!("Ошибка создания Space: {e}").into());
+                            }
+                        }
+                    }
+                });
+            });
+        });
+    }
+
+    // Join Space by invite code (real Supabase RPC join_server)
+    {
+        let weak = ui.as_weak();
+        let rt = Arc::clone(&rt);
+        let state = Arc::clone(&state);
+        ui.on_join_space(move || {
+            let Some(w) = weak.upgrade() else { return };
+            let raw = w.get_invite_code().to_string();
+            let code = raw.trim().trim_start_matches("bram://invite/").to_string();
+            if code.is_empty() {
+                w.set_status_banner("Введите код приглашения.".into());
+                return;
+            }
+            let Some(sess) = state.lock().unwrap().session.clone() else {
+                w.set_status_banner("Сначала войдите в аккаунт.".into());
+                return;
+            };
+            let Ok(cfg) = SupabaseConfig::new(
+                w.get_supabase_url().to_string(),
+                w.get_supabase_key().to_string(),
+            ) else {
+                return;
+            };
+            w.set_invite_code("".into());
+            let weak_cb = weak.clone();
+            rt.spawn(async move {
+                let res = async {
+                    let rest = SupabaseRestClient::new(cfg)?;
+                    let _srv_id = rest.join_server(&sess.access_token, &code).await?;
+                    rest.fetch_servers(&sess.access_token).await
+                }
+                .await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(w) = weak_cb.upgrade() {
+                        match res {
+                            Ok(servers) => {
+                                let ui_spaces: Vec<MonolithSpaceItem> = servers
+                                    .into_iter()
+                                    .map(|s| MonolithSpaceItem {
+                                        id: s.id.into(),
+                                        name: s.name.into(),
+                                        initials: s.initials.into(),
+                                    })
+                                    .collect();
+                                w.set_spaces(ModelRc::new(VecModel::from(ui_spaces)));
+                                w.set_status_banner("Вы присоединились к Space!".into());
+                            }
+                            Err(e) => {
+                                w.set_status_banner(
+                                    format!("Не удалось войти по коду: {e}").into(),
+                                );
+                            }
+                        }
+                    }
+                });
+            });
+        });
+    }
+
+    // Save Profile display name (real Supabase profiles PATCH)
+    {
+        let weak = ui.as_weak();
+        let rt = Arc::clone(&rt);
+        let state = Arc::clone(&state);
+        ui.on_save_profile(move || {
+            let Some(w) = weak.upgrade() else { return };
+            let display_name = w.get_user_name().to_string();
+            if display_name.trim().is_empty() {
+                return;
+            }
+            let Some(sess) = state.lock().unwrap().session.clone() else {
+                w.set_status_banner("Войдите в аккаунт, чтобы сохранить профиль.".into());
+                return;
+            };
+            let Some(uid) = sess.user_id.clone() else {
+                w.set_status_banner("Профиль обновлён локально.".into());
+                return;
+            };
+            let Ok(cfg) = SupabaseConfig::new(
+                w.get_supabase_url().to_string(),
+                w.get_supabase_key().to_string(),
+            ) else {
+                return;
+            };
+            let weak_cb = weak.clone();
+            rt.spawn(async move {
+                let res = async {
+                    let rest = SupabaseRestClient::new(cfg)?;
+                    rest.update_profile_display_name(&sess.access_token, &uid, &display_name)
+                        .await
+                }
+                .await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(w) = weak_cb.upgrade() {
+                        match res {
+                            Ok(()) => w.set_status_banner("Профиль сохранён в Supabase.".into()),
+                            Err(e) => w.set_status_banner(
+                                format!("Ошибка сохранения профиля: {e}").into(),
+                            ),
+                        }
+                    }
+                });
+            });
+        });
+    }
+
+    // Live 4-second message refresher for active channel
+    {
+        let weak = ui.as_weak();
+        let state = Arc::clone(&state);
+        let url_poll = ui.get_supabase_url().to_string();
+        let key_poll = ui.get_supabase_key().to_string();
+        rt.spawn(async move {
+            let Ok(cfg) = SupabaseConfig::new(url_poll, key_poll) else {
+                return;
+            };
+            let Ok(rest) = SupabaseRestClient::new(cfg) else {
+                return;
+            };
+            loop {
+                tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+                let (sess, ch_id) = {
+                    let st = state.lock().unwrap();
+                    (st.session.clone(), st.active_channel_id.clone())
+                };
+                let (Some(sess), Some(ch_id)) = (sess, ch_id) else {
+                    continue;
+                };
+                if let Ok(msgs) = rest.fetch_messages(&sess.access_token, &ch_id, 50).await {
+                    let weak_cb = weak.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(w) = weak_cb.upgrade() {
+                            let ui_msgs: Vec<MonolithMessage> = msgs
+                                .into_iter()
+                                .map(|m| {
+                                    let initials: String =
+                                        m.author.chars().take(2).collect::<String>().to_uppercase();
+                                    MonolithMessage {
+                                        author: m.author.into(),
+                                        initials: initials.into(),
+                                        timestamp: m.timestamp.into(),
+                                        content: m.content.into(),
+                                        outgoing: false,
+                                    }
+                                })
+                                .collect();
+                            w.set_messages(ModelRc::new(VecModel::from(ui_msgs)));
+                        }
+                    });
+                }
+            }
         });
     }
 

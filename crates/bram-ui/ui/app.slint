@@ -45,6 +45,7 @@ export component BramWindow inherits Window {
     in-out property <string> auth-password: "";
 
     in-out property <string> invite-code: "";
+    in-out property <string> new-space-name: "";
     in-out property <string> composer-text: "";
     in-out property <string> active-chat-title: "общий";
     in-out property <string> p2p-fingerprint: "не задана";
@@ -63,6 +64,9 @@ export component BramWindow inherits Window {
     callback sign-out();
     callback send-message();
     callback select-space(string);
+    callback join-space();
+    callback create-space();
+    callback save-profile();
     callback select-thread(string);
     callback generate-p2p-identity();
     callback dismiss-banner();
@@ -147,11 +151,10 @@ export component BramWindow inherits Window {
                     SpacesScreen {
                         spaces: root.spaces;
                         invite-code <=> root.invite-code;
+                        new-space-name <=> root.new-space-name;
                         select-space(id) => { root.select-space(id); }
-                        join-space => {
-                            root.route = 4;
-                            root.settings-tab = 2;
-                        }
+                        join-space => { root.join-space(); }
+                        create-space => { root.create-space(); }
                     }
                 }
 
@@ -193,6 +196,7 @@ export component BramWindow inherits Window {
                     ProfileScreen {
                         user-name <=> root.user-name;
                         user-status <=> root.user-status;
+                        save-profile => { root.save-profile(); }
                     }
                 }
 

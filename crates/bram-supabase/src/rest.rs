@@ -93,6 +93,84 @@ impl SupabaseRestClient {
             .collect())
     }
 
+    pub async fn create_server(&self, access_token: &str, name: &str) -> Result<String, CoreError> {
+        let url = self.config.rest_url("rpc/create_server");
+        let resp = self
+            .http
+            .post(url)
+            .header("apikey", &self.config.anon_key)
+            .bearer_auth(access_token)
+            .json(&json!({ "p_name": name.trim(), "p_description": "" }))
+            .send()
+            .await
+            .map_err(|e| CoreError::Network(format!("create_server failed: {e}")))?;
+
+        if !resp.status().is_success() {
+            return Err(CoreError::Network(format!(
+                "create_server returned HTTP {}",
+                resp.status().as_u16()
+            )));
+        }
+
+        let id: String = resp
+            .json()
+            .await
+            .map_err(|e| CoreError::Network(format!("create_server JSON failed: {e}")))?;
+        Ok(id)
+    }
+
+    pub async fn join_server(&self, access_token: &str, code: &str) -> Result<String, CoreError> {
+        let url = self.config.rest_url("rpc/join_server");
+        let resp = self
+            .http
+            .post(url)
+            .header("apikey", &self.config.anon_key)
+            .bearer_auth(access_token)
+            .json(&json!({ "p_code": code.trim() }))
+            .send()
+            .await
+            .map_err(|e| CoreError::Network(format!("join_server failed: {e}")))?;
+
+        if !resp.status().is_success() {
+            return Err(CoreError::Network(format!(
+                "join_server returned HTTP {}",
+                resp.status().as_u16()
+            )));
+        }
+
+        let id: String = resp
+            .json()
+            .await
+            .map_err(|e| CoreError::Network(format!("join_server JSON failed: {e}")))?;
+        Ok(id)
+    }
+
+    pub async fn update_profile_display_name(
+        &self,
+        access_token: &str,
+        user_id: &str,
+        display_name: &str,
+    ) -> Result<(), CoreError> {
+        let url = self.config.rest_url(&format!("profiles?id=eq.{user_id}"));
+        let resp = self
+            .http
+            .patch(url)
+            .header("apikey", &self.config.anon_key)
+            .bearer_auth(access_token)
+            .json(&json!({ "display_name": display_name.trim() }))
+            .send()
+            .await
+            .map_err(|e| CoreError::Network(format!("update_profile failed: {e}")))?;
+
+        if !resp.status().is_success() {
+            return Err(CoreError::Network(format!(
+                "update_profile returned HTTP {}",
+                resp.status().as_u16()
+            )));
+        }
+        Ok(())
+    }
+
     pub async fn fetch_channels(
         &self,
         access_token: &str,

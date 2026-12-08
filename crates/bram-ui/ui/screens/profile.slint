@@ -1,10 +1,12 @@
 import { LineEdit } from "std-widgets.slint";
 import { MonolithColors } from "../theme/colors.slint";
 import { MonolithIsland } from "../components/panels/monolith_panel.slint";
+import { MonolithPrimaryBtn } from "../components/buttons/monolith_button.slint";
 
 export component ProfileScreen inherits VerticalLayout {
     in-out property <string> user-name: "RAMKELAUNER";
     in-out property <string> user-status: "В сети";
+    callback save-profile;
 
     spacing: 16px;
     alignment: start;
@@ -23,6 +25,10 @@ export component ProfileScreen inherits VerticalLayout {
                 LineEdit { text <=> root.user-name; placeholder-text: "Имя"; }
                 Text { text: "STATUS"; color: MonolithColors.text-secondary; font-size: 11px; font-weight: 700; }
                 LineEdit { text <=> root.user-status; placeholder-text: "Статус"; }
+                HorizontalLayout {
+                    alignment: start;
+                    MonolithPrimaryBtn { label: "Сохранить профиль"; clicked => { root.save-profile(); } }
+                }
             }
         }
 
