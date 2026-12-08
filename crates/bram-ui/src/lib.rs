@@ -8,7 +8,7 @@ use slint::{Model, ModelRc, VecModel};
 
 slint::include_modules!();
 
-const APP_VERSION: &str = "0.2.6";
+const APP_VERSION: &str = "0.2.7";
 
 #[derive(Default)]
 struct BackendState {
@@ -33,7 +33,9 @@ pub fn run() -> Result<(), slint::PlatformError> {
 
     let ui = BramWindow::new()?;
 
-    if let Ok(cfg) = SupabaseConfig::from_env() {
+    if let Ok(cfg) = SupabaseConfig::from_env()
+        && cfg.url.starts_with("https://")
+    {
         ui.set_supabase_url(cfg.url.into());
         ui.set_supabase_key(cfg.anon_key.into());
     } else if let (Some(url), Some(key)) = (
