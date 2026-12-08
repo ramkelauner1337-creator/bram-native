@@ -1,3 +1,5 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use bram_core::lifecycle::AppLifecycle;
 use bram_media::CaptureConfig;
 use bram_p2p::MigrationJournal;

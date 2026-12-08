@@ -366,5 +366,45 @@ pub fn run() -> Result<(), slint::PlatformError> {
         });
     }
 
+    {
+        let weak = ui.as_weak();
+        ui.on_auth_telegram(move || {
+            let Some(w) = weak.upgrade() else { return };
+            let url = w.get_supabase_url().to_string();
+            let trimmed = url.trim().trim_end_matches('/');
+            if trimmed.is_empty() || !trimmed.starts_with("https://") {
+                w.set_status_banner(
+                    "Укажите корректный Supabase URL (https://) в настройках сервера.".into(),
+                );
+                return;
+            }
+            let auth_url = format!("{trimmed}/auth/v1/authorize?provider=custom:telegram");
+            let _ = std::process::Command::new("rundll32")
+                .args(["url.dll,FileProtocolHandler", &auth_url])
+                .spawn();
+            w.set_status_banner("Подтвердите вход через Telegram в открывшемся браузере.".into());
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        ui.on_auth_steam(move || {
+            let Some(w) = weak.upgrade() else { return };
+            let url = w.get_supabase_url().to_string();
+            let trimmed = url.trim().trim_end_matches('/');
+            if trimmed.is_empty() || !trimmed.starts_with("https://") {
+                w.set_status_banner(
+                    "Укажите корректный Supabase URL (https://) в настройках сервера.".into(),
+                );
+                return;
+            }
+            let steam_url = format!("{trimmed}/functions/v1/steam-login");
+            let _ = std::process::Command::new("rundll32")
+                .args(["url.dll,FileProtocolHandler", &steam_url])
+                .spawn();
+            w.set_status_banner("Подтвердите вход через Steam в открывшемся браузере.".into());
+        });
+    }
+
     ui.run()
 }

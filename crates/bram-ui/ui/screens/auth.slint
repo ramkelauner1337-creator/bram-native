@@ -9,7 +9,7 @@ component AuthField inherits Rectangle {
     in property <bool> is-password: false;
     callback accepted;
 
-    height: 68px;
+    height: 66px;
     background: transparent;
 
     VerticalLayout {
@@ -21,7 +21,7 @@ component AuthField inherits Rectangle {
             font-weight: 600;
         }
         Rectangle {
-            height: 44px;
+            height: 42px;
             border-radius: 14px;
             background: MonolithColors.elevated;
             border-width: 1px;
@@ -63,7 +63,45 @@ component AuthField inherits Rectangle {
     }
 }
 
+component ProviderBtn inherits Rectangle {
+    in property <string> label;
+    in property <color> accent;
+    callback clicked;
+
+    horizontal-stretch: 1;
+    height: 42px;
+    border-radius: 14px;
+    background: ta.pressed ? #262238 : (ta.has-hover ? #1E1B2E : MonolithColors.elevated);
+    border-width: 1px;
+    border-color: ta.has-hover ? root.accent : MonolithColors.border;
+    drop-shadow-blur: ta.has-hover ? 14px : 0px;
+    drop-shadow-color: root.accent;
+    animate background, border-color, drop-shadow-blur { duration: 160ms; easing: ease-out; }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.accent; }
+        }
+        Text {
+            text: root.label;
+            color: MonolithColors.text-primary;
+            font-size: 13px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
 export component AuthScreen inherits Rectangle {
+    in-out property <int> auth-mode: 0; // 0 = Вход, 1 = Регистрация
     in-out property <string> email: "";
     in-out property <string> password: "";
     in-out property <string> supabase-url: "";
@@ -72,7 +110,8 @@ export component AuthScreen inherits Rectangle {
     in-out property <bool> show-server-config: false;
 
     callback submit-auth;
-    callback continue-offline;
+    callback auth-steam;
+    callback auth-telegram;
 
     background: @linear-gradient(145deg, #0D0B14 0%, #09080E 55%, #150F24 100%);
 
@@ -93,38 +132,48 @@ export component AuthScreen inherits Rectangle {
                 drop-shadow-color: #00000088;
 
                 VerticalLayout {
-                    padding: 32px;
-                    spacing: 16px;
+                    padding: 30px;
+                    spacing: 14px;
 
                     // Brand header
                     VerticalLayout {
-                        spacing: 10px;
+                        spacing: 8px;
                         alignment: center;
 
                         HorizontalLayout {
                             alignment: center;
                             Rectangle {
-                                width: 54px; height: 54px; border-radius: 16px;
+                                width: 52px; height: 52px; border-radius: 16px;
                                 background: @linear-gradient(135deg, #9B75F8 0%, #6D28D9 100%);
                                 drop-shadow-blur: 20px;
                                 drop-shadow-color: #8B5CF666;
-                                Text { text: "B"; color: #ffffff; font-size: 26px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+                                Text { text: "B"; color: #ffffff; font-size: 25px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
                             }
                         }
 
                         Text {
-                            text: "Добро пожаловать в Bram";
+                            text: root.auth-mode == 0 ? "Вход в Bram" : "Регистрация в Bram";
                             color: MonolithColors.text-primary;
                             font-size: 20px;
                             font-weight: 800;
                             horizontal-alignment: center;
                         }
-                        Text {
-                            text: "Войдите в аккаунт Supabase, чтобы синхронизировать серверы и чаты";
-                            color: MonolithColors.text-secondary;
-                            font-size: 12.5px;
-                            horizontal-alignment: center;
-                            wrap: word-wrap;
+                    }
+
+                    // Mode switcher: Вход / Регистрация
+                    HorizontalLayout {
+                        spacing: 8px;
+                        MonolithGhostBtn {
+                            horizontal-stretch: 1;
+                            label: "Вход";
+                            active: root.auth-mode == 0;
+                            clicked => { root.auth-mode = 0; }
+                        }
+                        MonolithGhostBtn {
+                            horizontal-stretch: 1;
+                            label: "Регистрация";
+                            active: root.auth-mode == 1;
+                            clicked => { root.auth-mode = 1; }
                         }
                     }
 
@@ -144,6 +193,29 @@ export component AuthScreen inherits Rectangle {
                         }
                     }
 
+                    // Steam & Telegram OAuth providers
+                    HorizontalLayout {
+                        spacing: 10px;
+                        ProviderBtn {
+                            label: "Telegram";
+                            accent: #38BDF8;
+                            clicked => { root.auth-telegram(); }
+                        }
+                        ProviderBtn {
+                            label: "Steam";
+                            accent: #FF974D;
+                            clicked => { root.auth-steam(); }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: center;
+                        VerticalLayout { alignment: center; horizontal-stretch: 1; Rectangle { height: 1px; background: MonolithColors.border-subtle; } }
+                        Text { text: "или по email"; color: MonolithColors.text-muted; font-size: 11px; }
+                        VerticalLayout { alignment: center; horizontal-stretch: 1; Rectangle { height: 1px; background: MonolithColors.border-subtle; } }
+                    }
+
                     AuthField {
                         label: "Email";
                         placeholder: "you@example.com";
@@ -159,7 +231,6 @@ export component AuthScreen inherits Rectangle {
                         accepted => { root.submit-auth(); }
                     }
 
-                    // Toggle advanced Supabase URL/Key
                     HorizontalLayout {
                         alignment: start;
                         Rectangle {
@@ -193,13 +264,8 @@ export component AuthScreen inherits Rectangle {
                     }
 
                     MonolithPrimaryBtn {
-                        label: "Войти в Bram";
+                        label: root.auth-mode == 0 ? "Войти" : "Создать аккаунт";
                         clicked => { root.submit-auth(); }
-                    }
-
-                    MonolithGhostBtn {
-                        label: "Продолжить без входа";
-                        clicked => { root.continue-offline(); }
                     }
                 }
             }
