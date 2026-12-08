@@ -8,7 +8,7 @@ use slint::{Model, ModelRc, VecModel};
 
 slint::include_modules!();
 
-const APP_VERSION: &str = "0.2.8";
+const APP_VERSION: &str = "0.2.9";
 
 #[derive(Default)]
 struct BackendState {
@@ -389,21 +389,116 @@ pub fn run() -> Result<(), slint::PlatformError> {
 
     {
         let weak = ui.as_weak();
+        let rt = Arc::clone(&rt);
+        let state = Arc::clone(&state);
         ui.on_auth_telegram(move || {
             let Some(w) = weak.upgrade() else { return };
             let url = w.get_supabase_url().to_string();
-            let trimmed = url.trim().trim_end_matches('/');
+            let key = w.get_supabase_key().to_string();
+            let trimmed = url.trim().trim_end_matches('/').to_string();
             if trimmed.is_empty() || !trimmed.starts_with("https://") {
-                w.set_status_banner(
-                    "Укажите корректный Supabase URL (https://) в настройках сервера.".into(),
-                );
+                w.set_status_banner("Ошибка конфигурации Supabase.".into());
                 return;
             }
+            let Ok(cfg) = SupabaseConfig::new(trimmed.clone(), key) else {
+                w.set_status_banner("Ошибка конфигурации Supabase.".into());
+                return;
+            };
             let auth_url = format!("{trimmed}/auth/v1/authorize?provider=custom:telegram");
             let _ = std::process::Command::new("rundll32")
                 .args(["url.dll,FileProtocolHandler", &auth_url])
                 .spawn();
-            w.set_status_banner("Подтвердите вход через Telegram в открывшемся браузере.".into());
+            w.set_status_banner("Подтвердите вход через Telegram в браузере…".into());
+
+            let weak_cb = weak.clone();
+            let state_cb = Arc::clone(&state);
+            rt.spawn(async move {
+                use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                let Ok(listener) = tokio::net::TcpListener::bind("127.0.0.1:3000").await else {
+                    return;
+                };
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(180);
+                while std::time::Instant::now() < deadline {
+                    let Ok(Ok((mut sock, _))) = tokio::time::timeout(
+                        std::time::Duration::from_secs(5),
+                        listener.accept(),
+                    )
+                    .await
+                    else {
+                        continue;
+                    };
+                    let mut buf = vec![0u8; 8192];
+                    let Ok(n) = sock.read(&mut buf).await else { continue };
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let first_line = req.lines().next().unwrap_or("");
+                    let path = first_line.split_whitespace().nth(1).unwrap_or("/");
+
+                    if let Some(query) = path.strip_prefix("/token?") {
+                        let mut access_token = String::new();
+                        let mut refresh_token = String::new();
+                        let mut expires_in: u64 = 3600;
+                        for pair in query.split('&') {
+                            if let Some((k, v)) = pair.split_once('=') {
+                                match k {
+                                    "access_token" => access_token = v.to_string(),
+                                    "refresh_token" => refresh_token = v.to_string(),
+                                    "expires_in" => {
+                                        expires_in = v.parse().unwrap_or(3600);
+                                    }
+                                    _ => {}
+                                }
+                            }
+                        }
+                        let _ = sock
+                            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK")
+                            .await;
+                        if !access_token.is_empty() {
+                            let session = AuthSession {
+                                access_token: access_token.clone(),
+                                refresh_token,
+                                expires_in,
+                                token_type: "bearer".into(),
+                                user_id: None,
+                            };
+                            let store = SecureStore::default_native();
+                            let _ = SupabaseAuthClient::persist_session(&store, &session);
+                            let servers = match SupabaseRestClient::new(cfg) {
+                                Ok(rest) => rest
+                                    .fetch_servers(&session.access_token)
+                                    .await
+                                    .unwrap_or_default(),
+                                Err(_) => Vec::new(),
+                            };
+                            let _ = slint::invoke_from_event_loop(move || {
+                                if let Some(w) = weak_cb.upgrade() {
+                                    state_cb.lock().unwrap().session = Some(session);
+                                    let ui_spaces: Vec<MonolithSpaceItem> = servers
+                                        .into_iter()
+                                        .map(|s| MonolithSpaceItem {
+                                            id: s.id.into(),
+                                            name: s.name.into(),
+                                            initials: s.initials.into(),
+                                        })
+                                        .collect();
+                                    w.set_spaces(ModelRc::new(VecModel::from(ui_spaces)));
+                                    w.set_is_authenticated(true);
+                                    w.set_route(0);
+                                    w.set_status_banner("Вход через Telegram выполнен!".into());
+                                }
+                            });
+                            return;
+                        }
+                    } else {
+                        let html = "<!doctype html><html><body style='background:#0B0A10;color:#F2EFF8;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0'><div><h2>Bram — вход через Telegram</h2><p id='s'>Завершаем вход...</p></div><script>if(location.hash.length>1){fetch('/token?'+location.hash.slice(1)).then(()=>{document.getElementById('s').textContent='Готово! Можно закрыть эту вкладку и вернуться в Bram.';});}</script></body></html>";
+                        let resp = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\n\r\n{}",
+                            html.len(),
+                            html
+                        );
+                        let _ = sock.write_all(resp.as_bytes()).await;
+                    }
+                }
+            });
         });
     }
 
