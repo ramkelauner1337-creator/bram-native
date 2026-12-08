@@ -253,24 +253,39 @@ pub fn run() -> Result<(), slint::PlatformError> {
                 let res = async {
                     let rest = SupabaseRestClient::new(cfg)?;
                     let channels = rest.fetch_channels(&sess.access_token, &srv_id).await?;
+                    let channels_ui: Vec<InboxThread> = channels
+                        .iter()
+                        .map(|c| InboxThread {
+                            id: c.id.clone().into(),
+                            name: c.name.clone().into(),
+                            initials: "#".into(),
+                            preview: "Канал Space".into(),
+                            time: "сейчас".into(),
+                            online: true,
+                        })
+                        .collect();
                     if let Some(ch) = channels.first() {
                         let msgs = rest.fetch_messages(&sess.access_token, &ch.id, 50).await?;
                         return Ok::<_, bram_core::CoreError>((
                             Some(ch.id.clone()),
                             ch.name.clone(),
+                            channels_ui,
                             msgs,
                         ));
                     }
-                    Ok((None, "общий".into(), Vec::new()))
+                    Ok((None, "общий".into(), channels_ui, Vec::new()))
                 }
                 .await;
 
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(w) = weak_cb.upgrade()
-                        && let Ok((ch_id, ch_name, msgs)) = res
+                        && let Ok((ch_id, ch_name, channels_ui, msgs)) = res
                     {
                         state_cb.lock().unwrap().active_channel_id = ch_id;
                         w.set_active_chat_title(ch_name.into());
+                        if !channels_ui.is_empty() {
+                            w.set_threads(ModelRc::new(VecModel::from(channels_ui)));
+                        }
                         let ui_msgs: Vec<MonolithMessage> = msgs
                             .into_iter()
                             .map(|m| {
@@ -287,6 +302,64 @@ pub fn run() -> Result<(), slint::PlatformError> {
                             .collect();
                         w.set_messages(ModelRc::new(VecModel::from(ui_msgs)));
                         w.set_route(0);
+                    }
+                });
+            });
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let rt = Arc::clone(&rt);
+        let state = Arc::clone(&state);
+        ui.on_select_thread(move |thread_id| {
+            let Some(w) = weak.upgrade() else { return };
+            let tid = thread_id.to_string();
+            let threads = w.get_threads();
+            for i in 0..threads.row_count() {
+                if let Some(t) = threads.row_data(i)
+                    && t.id.as_str() == tid
+                {
+                    w.set_active_chat_title(t.name);
+                    break;
+                }
+            }
+            let Some(sess) = state.lock().unwrap().session.clone() else {
+                return;
+            };
+            let Ok(cfg) = SupabaseConfig::new(
+                w.get_supabase_url().to_string(),
+                w.get_supabase_key().to_string(),
+            ) else {
+                return;
+            };
+            state.lock().unwrap().active_channel_id = Some(tid.clone());
+            let weak_cb = weak.clone();
+            rt.spawn(async move {
+                let res = async {
+                    let rest = SupabaseRestClient::new(cfg)?;
+                    rest.fetch_messages(&sess.access_token, &tid, 50).await
+                }
+                .await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(w) = weak_cb.upgrade()
+                        && let Ok(msgs) = res
+                    {
+                        let ui_msgs: Vec<MonolithMessage> = msgs
+                            .into_iter()
+                            .map(|m| {
+                                let initials: String =
+                                    m.author.chars().take(2).collect::<String>().to_uppercase();
+                                MonolithMessage {
+                                    author: m.author.into(),
+                                    initials: initials.into(),
+                                    timestamp: m.timestamp.into(),
+                                    content: m.content.into(),
+                                    outgoing: false,
+                                }
+                            })
+                            .collect();
+                        w.set_messages(ModelRc::new(VecModel::from(ui_msgs)));
                     }
                 });
             });

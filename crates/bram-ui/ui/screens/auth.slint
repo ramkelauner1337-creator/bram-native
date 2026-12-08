@@ -1,0 +1,208 @@
+import { MonolithColors } from "../theme/colors.slint";
+import { MonolithSpace } from "../theme/spacing.slint";
+import { MonolithPrimaryBtn, MonolithGhostBtn } from "../components/buttons/monolith_button.slint";
+
+component AuthField inherits Rectangle {
+    in property <string> label;
+    in property <string> placeholder;
+    in-out property <string> value;
+    in property <bool> is-password: false;
+    callback accepted;
+
+    height: 68px;
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 6px;
+        Text {
+            text: root.label;
+            color: MonolithColors.text-secondary;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        Rectangle {
+            height: 44px;
+            border-radius: 14px;
+            background: MonolithColors.elevated;
+            border-width: 1px;
+            border-color: inp.has-focus ? MonolithColors.violet : MonolithColors.border;
+            drop-shadow-blur: inp.has-focus ? 14px : 0px;
+            drop-shadow-color: #8B5CF644;
+            animate border-color, drop-shadow-blur { duration: 180ms; easing: ease-out; }
+
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                    background: transparent;
+                    clip: true;
+
+                    if root.value == "" : Text {
+                        x: 0px; width: 100%; height: 100%;
+                        text: root.placeholder;
+                        color: MonolithColors.text-muted;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                    }
+
+                    inp := TextInput {
+                        x: 0px; width: 100%; height: 100%;
+                        text <=> root.value;
+                        color: MonolithColors.text-primary;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                        single-line: true;
+                        input-type: root.is-password ? InputType.password : InputType.text;
+                        accepted => { root.accepted(); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component AuthScreen inherits Rectangle {
+    in-out property <string> email: "";
+    in-out property <string> password: "";
+    in-out property <string> supabase-url: "";
+    in-out property <string> supabase-key: "";
+    in property <string> status-banner: "";
+    in-out property <bool> show-server-config: false;
+
+    callback submit-auth;
+    callback continue-offline;
+
+    background: @linear-gradient(145deg, #0D0B14 0%, #09080E 55%, #150F24 100%);
+
+    HorizontalLayout {
+        alignment: center;
+
+        VerticalLayout {
+            alignment: center;
+
+            Rectangle {
+                width: 440px;
+                border-radius: 26px;
+                background: @linear-gradient(180deg, #161422 0%, #11101A 100%);
+                border-width: 1px;
+                border-color: MonolithColors.border;
+                drop-shadow-blur: 36px;
+                drop-shadow-offset-y: 12px;
+                drop-shadow-color: #00000088;
+
+                VerticalLayout {
+                    padding: 32px;
+                    spacing: 16px;
+
+                    // Brand header
+                    VerticalLayout {
+                        spacing: 10px;
+                        alignment: center;
+
+                        HorizontalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 54px; height: 54px; border-radius: 16px;
+                                background: @linear-gradient(135deg, #9B75F8 0%, #6D28D9 100%);
+                                drop-shadow-blur: 20px;
+                                drop-shadow-color: #8B5CF666;
+                                Text { text: "B"; color: #ffffff; font-size: 26px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+                            }
+                        }
+
+                        Text {
+                            text: "Добро пожаловать в Bram";
+                            color: MonolithColors.text-primary;
+                            font-size: 20px;
+                            font-weight: 800;
+                            horizontal-alignment: center;
+                        }
+                        Text {
+                            text: "Войдите в аккаунт Supabase, чтобы синхронизировать серверы и чаты";
+                            color: MonolithColors.text-secondary;
+                            font-size: 12.5px;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    if root.status-banner != "" : Rectangle {
+                        border-radius: 12px;
+                        background: #2A1628;
+                        border-width: 1px;
+                        border-color: MonolithColors.violet-border;
+                        HorizontalLayout {
+                            padding: 10px;
+                            Text {
+                                text: root.status-banner;
+                                color: MonolithColors.text-primary;
+                                font-size: 12px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    AuthField {
+                        label: "Email";
+                        placeholder: "you@example.com";
+                        value <=> root.email;
+                        accepted => { root.submit-auth(); }
+                    }
+
+                    AuthField {
+                        label: "Пароль";
+                        placeholder: "••••••••";
+                        value <=> root.password;
+                        is-password: true;
+                        accepted => { root.submit-auth(); }
+                    }
+
+                    // Toggle advanced Supabase URL/Key
+                    HorizontalLayout {
+                        alignment: start;
+                        Rectangle {
+                            background: transparent;
+                            adv-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.show-server-config = !root.show-server-config; }
+                            }
+                            Text {
+                                text: root.show-server-config ? "▾ Скрыть настройки сервера" : "▸ Настройки сервера Supabase";
+                                color: adv-ta.has-hover ? MonolithColors.violet-active : MonolithColors.text-muted;
+                                font-size: 11.5px;
+                                font-weight: 600;
+                            }
+                        }
+                    }
+
+                    if root.show-server-config : VerticalLayout {
+                        spacing: 10px;
+                        AuthField {
+                            label: "Supabase URL";
+                            placeholder: "https://xxxx.supabase.co";
+                            value <=> root.supabase-url;
+                        }
+                        AuthField {
+                            label: "Supabase Anon Key";
+                            placeholder: "eyJ...";
+                            value <=> root.supabase-key;
+                            is-password: true;
+                        }
+                    }
+
+                    MonolithPrimaryBtn {
+                        label: "Войти в Bram";
+                        clicked => { root.submit-auth(); }
+                    }
+
+                    MonolithGhostBtn {
+                        label: "Продолжить без входа";
+                        clicked => { root.continue-offline(); }
+                    }
+                }
+            }
+        }
+    }
+}

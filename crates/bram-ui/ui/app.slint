@@ -8,6 +8,7 @@ import { SpacesScreen, MonolithSpaceItem } from "screens/spaces.slint";
 import { CallsScreen } from "screens/calls.slint";
 import { ProfileScreen } from "screens/profile.slint";
 import { SettingsScreen } from "screens/settings.slint";
+import { AuthScreen } from "screens/auth.slint";
 
 export { InboxThread, MonolithMessage, MonolithSpaceItem }
 
@@ -25,6 +26,7 @@ export component BramWindow inherits Window {
     in-out property <bool> rail-expanded: true;
 
     in-out property <bool> is-authenticated: false;
+    in-out property <bool> offline-mode: false;
     in-out property <string> status-banner: "";
     in-out property <string> user-name: "RAMKELAUNER";
     in-out property <string> user-status: "В сети";
@@ -57,6 +59,7 @@ export component BramWindow inherits Window {
     callback sign-out();
     callback send-message();
     callback select-space(string);
+    callback select-thread(string);
     callback generate-p2p-identity();
     callback dismiss-banner();
 
@@ -70,8 +73,12 @@ export component BramWindow inherits Window {
             is-authenticated: root.is-authenticated;
             select-route(r) => {
                 if (r == 5) {
-                    root.route = 4;
-                    root.settings-tab = 2;
+                    if (!root.is-authenticated) {
+                        root.offline-mode = false;
+                    } else {
+                        root.route = 4;
+                        root.settings-tab = 2;
+                    }
                 } else {
                     root.route = r;
                 }
@@ -110,7 +117,14 @@ export component BramWindow inherits Window {
                             threads: root.threads;
                             user-name: root.user-name;
                             is-authenticated: root.is-authenticated;
-                            open-settings => { root.route = 4; }
+                            select-thread(id) => { root.select-thread(id); }
+                            open-settings => {
+                                if (!root.is-authenticated) {
+                                    root.offline-mode = false;
+                                } else {
+                                    root.route = 4;
+                                }
+                            }
                             new-chat => { root.route = 1; }
                         }
 
@@ -214,5 +228,24 @@ export component BramWindow inherits Window {
                 }
             }
         }
+    }
+
+    // Full-screen animated Startup Auth Overlay
+    AuthScreen {
+        x: 0px;
+        y: (!root.is-authenticated && !root.offline-mode) ? 0px : -18px;
+        width: 100%;
+        height: 100%;
+        opacity: (!root.is-authenticated && !root.offline-mode) ? 1.0 : 0.0;
+        visible: self.opacity > 0.01;
+        email <=> root.auth-email;
+        password <=> root.auth-password;
+        supabase-url <=> root.supabase-url;
+        supabase-key <=> root.supabase-key;
+        status-banner: root.status-banner;
+        submit-auth => { root.submit-auth(); }
+        continue-offline => { root.offline-mode = true; }
+
+        animate opacity, y { duration: 260ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
     }
 }
