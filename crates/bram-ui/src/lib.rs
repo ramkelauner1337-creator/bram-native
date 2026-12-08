@@ -8,10 +8,23 @@ use slint::{Model, ModelRc, VecModel};
 
 slint::include_modules!();
 
+const APP_VERSION: &str = "0.2.6";
+
 #[derive(Default)]
 struct BackendState {
     session: Option<AuthSession>,
     active_channel_id: Option<String>,
+    update_download_url: Option<String>,
+}
+
+fn parse_semver(v: &str) -> (u32, u32, u32) {
+    let clean = v.trim().trim_start_matches('v');
+    let mut parts = clean.split('.').map(|s| s.parse::<u32>().unwrap_or(0));
+    (
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+    )
 }
 
 pub fn run() -> Result<(), slint::PlatformError> {
@@ -479,6 +492,106 @@ pub fn run() -> Result<(), slint::PlatformError> {
                         return;
                     }
                 }
+            });
+        });
+    }
+
+    // Background startup update check against ramkelauner1337-creator/bram-releases
+    {
+        let weak = ui.as_weak();
+        let state = Arc::clone(&state);
+        rt.spawn(async move {
+            let Ok(client) = reqwest::Client::builder()
+                .user_agent(format!("Bram-Native/{APP_VERSION}"))
+                .build()
+            else {
+                return;
+            };
+            let Ok(resp) = client
+                .get("https://api.github.com/repos/ramkelauner1337-creator/bram-releases/releases/latest")
+                .header("Accept", "application/vnd.github+json")
+                .send()
+                .await
+            else {
+                return;
+            };
+            let Ok(json) = resp.json::<serde_json::Value>().await else {
+                return;
+            };
+            let Some(tag) = json.get("tag_name").and_then(|v| v.as_str()) else {
+                return;
+            };
+            if parse_semver(tag) <= parse_semver(APP_VERSION) {
+                return;
+            }
+            let download_url = json
+                .get("assets")
+                .and_then(|a| a.as_array())
+                .and_then(|arr| {
+                    arr.iter().find(|item| {
+                        item.get("name").and_then(|n| n.as_str()) == Some("Bram-Setup.exe")
+                    })
+                })
+                .and_then(|item| item.get("browser_download_url").and_then(|u| u.as_str()))
+                .map(str::to_string);
+
+            if let Some(url) = download_url {
+                state.lock().unwrap().update_download_url = Some(url);
+                let version_label = tag.trim_start_matches('v').to_string();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(w) = weak.upgrade() {
+                        w.set_update_available_version(version_label.into());
+                    }
+                });
+            }
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let rt = Arc::clone(&rt);
+        let state = Arc::clone(&state);
+        ui.on_install_update(move || {
+            let Some(w) = weak.upgrade() else { return };
+            let Some(url) = state.lock().unwrap().update_download_url.clone() else {
+                return;
+            };
+            w.set_update_downloading(true);
+            let weak_cb = weak.clone();
+            rt.spawn(async move {
+                let res = async {
+                    let client = reqwest::Client::builder()
+                        .user_agent(format!("Bram-Native/{APP_VERSION}"))
+                        .build()
+                        .map_err(|e| e.to_string())?;
+                    let bytes = client
+                        .get(&url)
+                        .send()
+                        .await
+                        .map_err(|e| e.to_string())?
+                        .bytes()
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    let dest = std::env::temp_dir().join("Bram-Setup.exe");
+                    std::fs::write(&dest, &bytes).map_err(|e| e.to_string())?;
+                    std::process::Command::new(&dest)
+                        .spawn()
+                        .map_err(|e| e.to_string())?;
+                    Ok::<_, String>(())
+                }
+                .await;
+
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(w) = weak_cb.upgrade() {
+                        match res {
+                            Ok(()) => std::process::exit(0),
+                            Err(e) => {
+                                w.set_update_downloading(false);
+                                w.set_status_banner(format!("Ошибка обновления: {e}").into());
+                            }
+                        }
+                    }
+                });
             });
         });
     }

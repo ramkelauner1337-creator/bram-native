@@ -734,6 +734,8 @@ dependencies = [
  "bram-p2p",
  "bram-storage",
  "bram-supabase",
+ "reqwest",
+ "serde_json",
  "slint",
  "slint-build",
  "tokio",
