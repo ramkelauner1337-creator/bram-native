@@ -1,0 +1,110 @@
+import { MonolithMotion } from "../../theme/motion.slint";
+
+export component MonolithIcon inherits Rectangle {
+    in property <string> name: "inbox";
+    in property <color> icon-color: #AAA4B6;
+    in property <length> size: 18px;
+
+    width: size;
+    height: size;
+    background: transparent;
+
+    // Inbox / Chat bubble
+    if name == "inbox" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 24; viewbox-height: 24;
+        stroke: root.icon-color; stroke-width: 2px;
+        animate stroke { duration: MonolithMotion.fast; easing: ease-out; }
+        commands: "M 21 15 a 2 2 0 0 1 -2 2 H 7 l -4 4 V 5 a 2 2 0 0 1 2 -2 h 14 a 2 2 0 0 1 2 2 z";
+    }
+
+    // Spaces / 4-grid
+    if name == "spaces" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 24; viewbox-height: 24;
+        stroke: root.icon-color; stroke-width: 2px;
+        animate stroke { duration: MonolithMotion.fast; easing: ease-out; }
+        commands: "M 3 3 h 7 v 7 H 3 z M 14 3 h 7 v 7 h -7 z M 14 14 h 7 v 7 h -7 z M 3 14 h 7 v 7 H 3 z";
+    }
+
+    // Calls / Phone
+    if name == "calls" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 24; viewbox-height: 24;
+        stroke: root.icon-color; stroke-width: 2px;
+        animate stroke { duration: MonolithMotion.fast; easing: ease-out; }
+        commands: "M 22 16.92 v 3 a 2 2 0 0 1 -2.18 2 a 19.79 19.79 0 0 1 -8.63 -3.07 a 19.5 19.5 0 0 1 -6 -6 a 19.79 19.79 0 0 1 -3.07 -8.67 A 2 2 0 0 1 4.11 2 h 3 a 2 2 0 0 1 2 1.72 c 0.127 0.96 0.361 1.903 0.7 2.81 a 2 2 0 0 1 -0.45 2.11 L 8.09 9.91 a 16 16 0 0 0 6 6 l 1.27 -1.27 a 2 2 0 0 1 2.11 -0.45 c 0.907 0.339 1.85 0.573 2.81 0.7 A 2 2 0 0 1 22 16.92 z";
+    }
+
+    // Profile / User
+    if name == "profile" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 24; viewbox-height: 24;
+        stroke: root.icon-color; stroke-width: 2px;
+        animate stroke { duration: MonolithMotion.fast; easing: ease-out; }
+        commands: "M 20 21 v -2 a 4 4 0 0 0 -4 -4 H 8 a 4 4 0 0 0 -4 4 v 2 M 12 3 a 4 4 0 1 0 0 8 a 4 4 0 1 0 0 -8 z";
+    }
+
+    // Settings / Sliders
+    if name == "settings" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 24; viewbox-height: 24;
+        stroke: root.icon-color; stroke-width: 2px;
+        animate stroke { duration: MonolithMotion.fast; easing: ease-out; }
+        commands: "M 4 21 v -7 M 4 10 V 3 M 12 21 v -9 M 12 8 V 3 M 20 21 v -5 M 20 12 V 3 M 1 14 h 6 M 9 8 h 6 M 17 16 h 6";
+    }
+
+    // Sign In / LogIn
+    if name == "signin" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 24; viewbox-height: 24;
+        stroke: root.icon-color; stroke-width: 2px;
+        animate stroke { duration: MonolithMotion.fast; easing: ease-out; }
+        commands: "M 15 3 h 4 a 2 2 0 0 1 2 2 v 14 a 2 2 0 0 1 -2 2 h -4 M 10 17 l 5 -5 l -5 -5 M 15 12 H 3";
+    }
+
+    // Send / Paper plane
+    if name == "send" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 24; viewbox-height: 24;
+        stroke: root.icon-color; stroke-width: 2px;
+        animate stroke { duration: MonolithMotion.fast; easing: ease-out; }
+        commands: "M 22 2 L 11 13 M 22 2 L 15 22 L 11 13 L 2 9 L 22 2 z";
+    }
+
+    // Chevron Left
+    if name == "chevron-left" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 24; viewbox-height: 24;
+        stroke: root.icon-color; stroke-width: 2.2px;
+        animate stroke { duration: MonolithMotion.fast; easing: ease-out; }
+        commands: "M 15 18 l -6 -6 l 6 -6";
+    }
+
+    // Chevron Right
+    if name == "chevron-right" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 24; viewbox-height: 24;
+        stroke: root.icon-color; stroke-width: 2.2px;
+        animate stroke { duration: MonolithMotion.fast; easing: ease-out; }
+        commands: "M 9 18 l 6 -6 l -6 -6";
+    }
+
+    // Search
+    if name == "search" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 24; viewbox-height: 24;
+        stroke: root.icon-color; stroke-width: 2px;
+        animate stroke { duration: MonolithMotion.fast; easing: ease-out; }
+        commands: "M 11 3 a 8 8 0 1 0 0 16 a 8 8 0 1 0 0 -16 z M 21 21 l -4.35 -4.35";
+    }
+
+    // Plus
+    if name == "plus" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 24; viewbox-height: 24;
+        stroke: root.icon-color; stroke-width: 2.2px;
+        animate stroke { duration: MonolithMotion.fast; easing: ease-out; }
+        commands: "M 12 5 v 14 M 5 12 h 14";
+    }
+}

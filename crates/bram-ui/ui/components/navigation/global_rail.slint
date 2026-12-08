@@ -1,36 +1,38 @@
 import { MonolithColors } from "../../theme/colors.slint";
 import { MonolithSpace } from "../../theme/spacing.slint";
 import { MonolithMotion } from "../../theme/motion.slint";
+import { MonolithIcon } from "../icons/monolith_icon.slint";
 
 component RailItem inherits Rectangle {
     in property <string> label;
-    in property <string> glyph;
+    in property <string> icon;
     in property <bool> expanded: true;
     in property <bool> active: false;
     callback clicked;
 
-    height: 42px;
+    height: 44px;
     border-radius: MonolithSpace.radius-md;
-    background: active ? MonolithColors.violet : (ta.has-hover ? MonolithColors.elevated : transparent);
-    drop-shadow-blur: active ? 16px : 0px;
-    drop-shadow-color: #8B5CF655;
+    background: active ? transparent : (ta.has-hover ? #1F1C2E : transparent);
+    border-width: active ? 0px : (ta.has-hover ? 1px : 0px);
+    border-color: #322D45;
 
-    animate background, drop-shadow-blur { duration: MonolithMotion.fast; easing: ease-out; }
+    animate background, border-color { duration: 180ms; easing: ease-out; }
 
-    ta := TouchArea { clicked => { root.clicked(); } }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
 
     HorizontalLayout {
-        padding-left: root.expanded ? 12px : 0px;
-        padding-right: root.expanded ? 12px : 0px;
+        padding-left: root.expanded ? 14px : 0px;
+        padding-right: root.expanded ? 14px : 0px;
         spacing: 12px;
         alignment: root.expanded ? start : center;
 
-        Text {
-            text: root.glyph;
-            color: active ? #ffffff : (ta.has-hover ? MonolithColors.text-primary : MonolithColors.text-secondary);
-            font-size: 14px;
-            font-weight: 700;
-            vertical-alignment: center;
+        MonolithIcon {
+            name: root.icon;
+            size: 18px;
+            icon-color: active ? #ffffff : (ta.has-hover ? MonolithColors.text-primary : MonolithColors.text-secondary);
         }
 
         if root.expanded : Text {
@@ -39,6 +41,7 @@ component RailItem inherits Rectangle {
             font-size: 13px;
             font-weight: active ? 600 : 500;
             vertical-alignment: center;
+            animate color { duration: 160ms; easing: ease-out; }
         }
     }
 }
@@ -49,20 +52,20 @@ export component GlobalRail inherits Rectangle {
     in property <bool> is-authenticated: false;
     callback select-route(int);
 
-    width: expanded ? 216px : 68px;
+    width: expanded ? 220px : 72px;
     border-radius: MonolithSpace.radius-lg;
-    background: MonolithColors.graphite;
+    background: @linear-gradient(180deg, #151320 0%, #100F18 100%);
     border-width: 1px;
     border-color: MonolithColors.border;
     clip: true;
 
-    animate width { duration: MonolithMotion.rail; easing: ease-in-out; }
+    animate width { duration: 260ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
 
     VerticalLayout {
         padding: 12px;
-        spacing: 8px;
+        spacing: 10px;
 
-        // Brand + Collapse toggle (Taurus-inspired)
+        // Brand + Collapse toggle
         HorizontalLayout {
             alignment: root.expanded ? space-between : center;
             spacing: 8px;
@@ -71,9 +74,11 @@ export component GlobalRail inherits Rectangle {
                 spacing: 10px;
                 alignment: center;
                 Rectangle {
-                    width: 34px; height: 34px; border-radius: 10px;
-                    background: @linear-gradient(135deg, #8B5CF6 0%, #6D28D9 100%);
-                    Text { text: "B"; color: #ffffff; font-size: 16px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+                    width: 36px; height: 36px; border-radius: 11px;
+                    background: @linear-gradient(135deg, #9B75F8 0%, #6D28D9 100%);
+                    drop-shadow-blur: 14px;
+                    drop-shadow-color: #8B5CF655;
+                    Text { text: "B"; color: #ffffff; font-size: 17px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
                 }
                 if root.expanded : VerticalLayout {
                     alignment: center;
@@ -85,9 +90,14 @@ export component GlobalRail inherits Rectangle {
             if root.expanded : Rectangle {
                 width: 28px; height: 28px; border-radius: 14px;
                 background: toggle-ta.has-hover ? MonolithColors.elevated-hover : MonolithColors.elevated;
-                border-width: 1px; border-color: MonolithColors.border;
-                toggle-ta := TouchArea { clicked => { root.expanded = false; } }
-                Text { text: "<"; color: MonolithColors.text-secondary; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                border-width: 1px; border-color: toggle-ta.has-hover ? MonolithColors.violet-border : MonolithColors.border;
+                animate background, border-color { duration: 160ms; easing: ease-out; }
+                toggle-ta := TouchArea { mouse-cursor: pointer; clicked => { root.expanded = false; } }
+                MonolithIcon {
+                    x: 6px; y: 6px; size: 14px;
+                    name: "chevron-left";
+                    icon-color: toggle-ta.has-hover ? MonolithColors.text-primary : MonolithColors.text-secondary;
+                }
             }
         }
 
@@ -96,25 +106,55 @@ export component GlobalRail inherits Rectangle {
             Rectangle {
                 width: 28px; height: 28px; border-radius: 14px;
                 background: exp-ta.has-hover ? MonolithColors.elevated-hover : MonolithColors.elevated;
-                border-width: 1px; border-color: MonolithColors.border;
-                exp-ta := TouchArea { clicked => { root.expanded = true; } }
-                Text { text: ">"; color: MonolithColors.text-secondary; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                border-width: 1px; border-color: exp-ta.has-hover ? MonolithColors.violet-border : MonolithColors.border;
+                animate background, border-color { duration: 160ms; easing: ease-out; }
+                exp-ta := TouchArea { mouse-cursor: pointer; clicked => { root.expanded = true; } }
+                MonolithIcon {
+                    x: 6px; y: 6px; size: 14px;
+                    name: "chevron-right";
+                    icon-color: exp-ta.has-hover ? MonolithColors.text-primary : MonolithColors.text-secondary;
+                }
             }
         }
 
         Rectangle { height: 1px; background: MonolithColors.border-subtle; }
 
-        RailItem { label: "Inbox"; glyph: "IN"; expanded: root.expanded; active: root.active-route == 0; clicked => { root.select-route(0); } }
-        RailItem { label: "Spaces"; glyph: "SP"; expanded: root.expanded; active: root.active-route == 1; clicked => { root.select-route(1); } }
-        RailItem { label: "Calls"; glyph: "VC"; expanded: root.expanded; active: root.active-route == 2; clicked => { root.select-route(2); } }
-        RailItem { label: "Profile"; glyph: "PR"; expanded: root.expanded; active: root.active-route == 3; clicked => { root.select-route(3); } }
-        RailItem { label: "Settings"; glyph: "ST"; expanded: root.expanded; active: root.active-route == 4; clicked => { root.select-route(4); } }
+        // Nav stack with smoothly gliding violet active pill
+        Rectangle {
+            height: 252px; // 5 * 44px + 4 * 8px
+
+            // Gliding active indicator pill
+            Rectangle {
+                x: 0px;
+                y: (root.active-route >= 0 && root.active-route <= 4 ? root.active-route : 0) * 52px;
+                width: parent.width;
+                height: 44px;
+                border-radius: MonolithSpace.radius-md;
+                background: @linear-gradient(135deg, #8B5CF6 0%, #7C3AED 100%);
+                drop-shadow-blur: 18px;
+                drop-shadow-offset-y: 4px;
+                drop-shadow-color: #8B5CF666;
+                opacity: (root.active-route >= 0 && root.active-route <= 4) ? 1.0 : 0.0;
+
+                animate y { duration: 240ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                animate opacity { duration: 180ms; easing: ease-out; }
+            }
+
+            VerticalLayout {
+                spacing: 8px;
+                RailItem { label: "Inbox"; icon: "inbox"; expanded: root.expanded; active: root.active-route == 0; clicked => { root.select-route(0); } }
+                RailItem { label: "Spaces"; icon: "spaces"; expanded: root.expanded; active: root.active-route == 1; clicked => { root.select-route(1); } }
+                RailItem { label: "Calls"; icon: "calls"; expanded: root.expanded; active: root.active-route == 2; clicked => { root.select-route(2); } }
+                RailItem { label: "Profile"; icon: "profile"; expanded: root.expanded; active: root.active-route == 3; clicked => { root.select-route(3); } }
+                RailItem { label: "Settings"; icon: "settings"; expanded: root.expanded; active: root.active-route == 4; clicked => { root.select-route(4); } }
+            }
+        }
 
         Rectangle { vertical-stretch: 1; }
 
         RailItem {
             label: root.is-authenticated ? "Online" : "Sign In";
-            glyph: root.is-authenticated ? "●" : "->";
+            icon: "signin";
             expanded: root.expanded;
             active: root.active-route == 5;
             clicked => { root.select-route(5); }
