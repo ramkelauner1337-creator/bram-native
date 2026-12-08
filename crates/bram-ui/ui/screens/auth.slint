@@ -104,10 +104,7 @@ export component AuthScreen inherits Rectangle {
     in-out property <int> auth-mode: 0; // 0 = Вход, 1 = Регистрация
     in-out property <string> email: "";
     in-out property <string> password: "";
-    in-out property <string> supabase-url: "";
-    in-out property <string> supabase-key: "";
     in property <string> status-banner: "";
-    in-out property <bool> show-server-config: false;
 
     callback submit-auth;
     callback auth-steam;
@@ -229,38 +226,6 @@ export component AuthScreen inherits Rectangle {
                         value <=> root.password;
                         is-password: true;
                         accepted => { root.submit-auth(); }
-                    }
-
-                    HorizontalLayout {
-                        alignment: start;
-                        Rectangle {
-                            background: transparent;
-                            adv-ta := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { root.show-server-config = !root.show-server-config; }
-                            }
-                            Text {
-                                text: root.show-server-config ? "▾ Скрыть настройки сервера" : "▸ Настройки сервера Supabase";
-                                color: adv-ta.has-hover ? MonolithColors.violet-active : MonolithColors.text-muted;
-                                font-size: 11.5px;
-                                font-weight: 600;
-                            }
-                        }
-                    }
-
-                    if root.show-server-config : VerticalLayout {
-                        spacing: 10px;
-                        AuthField {
-                            label: "Supabase URL";
-                            placeholder: "https://xxxx.supabase.co";
-                            value <=> root.supabase-url;
-                        }
-                        AuthField {
-                            label: "Supabase Anon Key";
-                            placeholder: "eyJ...";
-                            value <=> root.supabase-key;
-                            is-password: true;
-                        }
                     }
 
                     MonolithPrimaryBtn {
