@@ -394,21 +394,92 @@ pub fn run() -> Result<(), slint::PlatformError> {
 
     {
         let weak = ui.as_weak();
+        let rt = Arc::clone(&rt);
+        let state = Arc::clone(&state);
         ui.on_auth_steam(move || {
             let Some(w) = weak.upgrade() else { return };
-            let url = w.get_supabase_url().to_string();
-            let trimmed = url.trim().trim_end_matches('/');
-            if trimmed.is_empty() || !trimmed.starts_with("https://") {
-                w.set_status_banner(
-                    "Укажите корректный Supabase URL (https://) в настройках сервера.".into(),
-                );
+            let Ok(cfg) = SupabaseConfig::new(
+                w.get_supabase_url().to_string(),
+                w.get_supabase_key().to_string(),
+            ) else {
+                w.set_status_banner("Ошибка конфигурации Supabase.".into());
                 return;
-            }
-            let steam_url = format!("{trimmed}/functions/v1/steam-login");
-            let _ = std::process::Command::new("rundll32")
-                .args(["url.dll,FileProtocolHandler", &steam_url])
-                .spawn();
-            w.set_status_banner("Подтвердите вход через Steam в открывшемся браузере.".into());
+            };
+            w.set_status_banner("Открываем вход через Steam…".into());
+            let weak_cb = weak.clone();
+            let state_cb = Arc::clone(&state);
+            rt.spawn(async move {
+                let auth = match SupabaseAuthClient::new(cfg.clone()) {
+                    Ok(a) => a,
+                    Err(e) => {
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(w) = weak_cb.upgrade() {
+                                w.set_status_banner(format!("Ошибка Steam: {e}").into());
+                            }
+                        });
+                        return;
+                    }
+                };
+                let (id, verifier, steam_url) = match auth.start_steam_login().await {
+                    Ok(v) => v,
+                    Err(e) => {
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(w) = weak_cb.upgrade() {
+                                w.set_status_banner(format!("Ошибка Steam: {e}").into());
+                            }
+                        });
+                        return;
+                    }
+                };
+                let _ = std::process::Command::new("rundll32")
+                    .args(["url.dll,FileProtocolHandler", &steam_url])
+                    .spawn();
+                let weak_notice = weak_cb.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(w) = weak_notice.upgrade() {
+                        w.set_status_banner(
+                            "Подтвердите вход в Steam в браузере — вход завершится автоматически."
+                                .into(),
+                        );
+                    }
+                });
+
+                for _ in 0..60 {
+                    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                    if let Ok(Some(session)) = auth.poll_steam_login(&id, &verifier).await {
+                        let store = SecureStore::default_native();
+                        let _ = SupabaseAuthClient::persist_session(&store, &session);
+                        let servers = match SupabaseRestClient::new(cfg) {
+                            Ok(rest) => rest
+                                .fetch_servers(&session.access_token)
+                                .await
+                                .unwrap_or_default(),
+                            Err(_) => Vec::new(),
+                        };
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(w) = weak_cb.upgrade() {
+                                if let Some(uid) = &session.user_id {
+                                    w.set_user_name(uid.clone().into());
+                                }
+                                state_cb.lock().unwrap().session = Some(session);
+                                let ui_spaces: Vec<MonolithSpaceItem> = servers
+                                    .into_iter()
+                                    .map(|s| MonolithSpaceItem {
+                                        id: s.id.into(),
+                                        name: s.name.into(),
+                                        initials: s.initials.into(),
+                                    })
+                                    .collect();
+                                w.set_spaces(ModelRc::new(VecModel::from(ui_spaces)));
+                                w.set_is_authenticated(true);
+                                w.set_route(0);
+                                w.set_status_banner("Вход через Steam выполнен!".into());
+                            }
+                        });
+                        return;
+                    }
+                }
+            });
         });
     }
 

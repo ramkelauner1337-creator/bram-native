@@ -8,8 +8,11 @@ rust-version.workspace = true
 bram-core = { path = "../bram-core" }
 bram-storage = { path = "../bram-storage" }
 futures-util.workspace = true
+hex.workspace = true
+rand.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tokio.workspace = true
 tokio-tungstenite.workspace = true

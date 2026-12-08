@@ -1,8 +1,10 @@
 use bram_core::CoreError;
 use bram_storage::SecureStore;
+use rand::RngCore;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use sha2::{Digest, Sha256};
 
 use crate::SupabaseConfig;
 
@@ -77,6 +79,125 @@ impl SupabaseAuthClient {
             token_type: body.token_type,
             user_id: body.user.map(|u| u.id),
         })
+    }
+
+    pub async fn start_steam_login(&self) -> Result<(String, String, String), CoreError> {
+        let mut bytes = [0u8; 32];
+        rand::thread_rng().fill_bytes(&mut bytes);
+        let verifier = hex::encode(bytes);
+        let challenge = hex::encode(Sha256::digest(verifier.as_bytes()));
+
+        let fn_url = format!(
+            "{}/functions/v1/steam-login",
+            self.config.url.trim_end_matches('/')
+        );
+        let resp = self
+            .http
+            .post(fn_url)
+            .header("apikey", &self.config.anon_key)
+            .bearer_auth(&self.config.anon_key)
+            .json(&json!({ "action": "start", "challenge": challenge }))
+            .send()
+            .await
+            .map_err(|e| CoreError::Network(format!("Steam start failed: {e}")))?;
+
+        if !resp.status().is_success() {
+            return Err(CoreError::Auth(format!(
+                "Steam start rejected with HTTP {}",
+                resp.status().as_u16()
+            )));
+        }
+
+        #[derive(Deserialize)]
+        struct SteamStart {
+            id: String,
+            url: String,
+        }
+        let body: SteamStart = resp
+            .json()
+            .await
+            .map_err(|e| CoreError::Auth(format!("Invalid Steam start response: {e}")))?;
+        if !body
+            .url
+            .starts_with("https://steamcommunity.com/openid/login")
+        {
+            return Err(CoreError::Auth(
+                "Сервер вернул недействительный адрес Steam".into(),
+            ));
+        }
+        Ok((body.id, verifier, body.url))
+    }
+
+    pub async fn poll_steam_login(
+        &self,
+        id: &str,
+        verifier: &str,
+    ) -> Result<Option<AuthSession>, CoreError> {
+        let fn_url = format!(
+            "{}/functions/v1/steam-login",
+            self.config.url.trim_end_matches('/')
+        );
+        let resp = self
+            .http
+            .post(fn_url)
+            .header("apikey", &self.config.anon_key)
+            .bearer_auth(&self.config.anon_key)
+            .json(&json!({ "action": "finish", "id": id, "verifier": verifier }))
+            .send()
+            .await
+            .map_err(|e| CoreError::Network(format!("Steam poll failed: {e}")))?;
+
+        if !resp.status().is_success() {
+            return Ok(None);
+        }
+
+        #[derive(Deserialize)]
+        struct SteamFinish {
+            status: String,
+            token_hash: Option<String>,
+        }
+        let body: SteamFinish = resp
+            .json()
+            .await
+            .map_err(|e| CoreError::Auth(format!("Invalid Steam finish response: {e}")))?;
+
+        if body.status != "complete" {
+            return Ok(None);
+        }
+        let Some(token_hash) = body.token_hash else {
+            return Err(CoreError::Auth(
+                "Missing token_hash from Steam login".into(),
+            ));
+        };
+
+        let verify_url = self.config.auth_url("verify");
+        let vresp = self
+            .http
+            .post(verify_url)
+            .header("apikey", &self.config.anon_key)
+            .json(&json!({ "type": "magiclink", "token_hash": token_hash }))
+            .send()
+            .await
+            .map_err(|e| CoreError::Network(format!("Steam verify failed: {e}")))?;
+
+        if !vresp.status().is_success() {
+            return Err(CoreError::Auth(format!(
+                "Steam verify rejected with HTTP {}",
+                vresp.status().as_u16()
+            )));
+        }
+
+        let token: GoTrueTokenResponse = vresp
+            .json()
+            .await
+            .map_err(|e| CoreError::Auth(format!("Invalid verify response: {e}")))?;
+        Ok(Some(AuthSession {
+            access_token: token.access_token,
+            refresh_token: token.refresh_token,
+            expires_in: token.expires_in,
+            token_type: token.token_type,
+            user_id: token.user.map(|u| u.id),
+        }))
     }
 
     pub async fn refresh_session(&self, refresh_token: &str) -> Result<AuthSession, CoreError> {
